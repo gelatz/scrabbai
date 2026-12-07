@@ -17,7 +17,7 @@
     "dictionary:import-local": "tsx scripts/import-local-dictionary.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "build": "npm run check && vite build && tsc -p tsconfig.server.json",
-    "build:vercel": "npm run build && tsx scripts/prepare-vercel.ts",
+    "build:vercel": "npm run build",
     "start": "node dist-server/server/index.js"
   },
   "dependencies": {
