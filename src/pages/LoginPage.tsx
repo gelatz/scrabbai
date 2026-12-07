@@ -11,15 +11,6 @@ import { isAdminRole } from '../../shared/admin';
 const inputClass = 'h-11 w-full rounded-lg border border-[#b2afa7] bg-transparent px-3 text-base font-semibold text-stone-700 outline-none transition placeholder:text-stone-500 focus:border-green-700 focus:ring-3 focus:ring-green-700/10 sm:h-12';
 const primaryButton = 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-green-800 bg-linear-to-br from-[#126a2d] to-[#07551e] px-4 py-2.5 text-base font-black text-[#fffbea] transition hover:from-[#0b5724] hover:to-[#06491b] disabled:cursor-wait disabled:opacity-60 sm:min-h-12';
 
-function GoogleIcon() {
-  return <svg width="22" height="22" viewBox="0 0 48 48" className="shrink-0" aria-hidden="true">
-    <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15Z" />
-    <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.5l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2A20.4 20.4 0 0 0 24 44Z" />
-    <path fill="#FBBC05" d="M12.6 28a12.1 12.1 0 0 1 0-8v-5.2H5.8a20 20 0 0 0 0 18.4l6.8-5.2Z" />
-    <path fill="#EA4335" d="M24 11.6c3 0 5.7 1 7.8 3l5.8-5.8A19.4 19.4 0 0 0 24 4 20.4 20.4 0 0 0 5.8 14.8l6.8 5.2c1.6-4.8 6.1-8.4 11.4-8.4Z" />
-  </svg>;
-}
-
 export default function LoginPage({ registering = false }: { registering?: boolean }) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -57,10 +48,6 @@ export default function LoginPage({ registering = false }: { registering?: boole
           <h1 id="welcome-title" className="text-[28px] leading-tight font-black tracking-[-.75px] sm:text-[34px] xl:text-[40px]">{registering ? 'Join the wordplay.' : 'Welcome back'}</h1>
           <p className="mt-1 mb-5 text-sm font-semibold text-[#505152] sm:text-base">{registering ? 'A new word. A new friendly rivalry.' : 'Log in to play Scrabbai.'}</p>
         </header>
-        {!registering && <>
-          <button type="button" onClick={() => setDialog('google')} className="flex min-h-11 w-full items-center justify-center gap-3 rounded-lg border border-[#a6a5a0] bg-transparent px-3 py-2.5 text-sm font-extrabold text-[#101110] hover:border-green-700 hover:bg-stone-100/70 sm:min-h-12 sm:text-base"><GoogleIcon />Continue with Google</button>
-          <div className="my-3 flex items-center gap-3 text-center text-xs font-semibold text-[#595958] before:h-px before:flex-1 before:bg-[#d1cec7] after:h-px after:flex-1 after:bg-[#d1cec7] sm:my-4">or use your username</div>
-        </>}
         <form onSubmit={submit} className="space-y-3">
           {registering && <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm font-extrabold">First name<input className={`${inputClass} mt-1`} name="firstName" autoComplete="given-name" required maxLength={80} /></label>
