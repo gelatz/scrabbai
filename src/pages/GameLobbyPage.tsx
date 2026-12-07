@@ -15,6 +15,7 @@ import GameChat from '../components/GameChat';
 import ThemeToggle from '../components/ThemeToggle';
 import { useMovePreview } from '../use-move-preview';
 import { useTurnAlert } from '../use-turn-alert';
+import { moveRackTile, orderedRack } from '../rack-order';
 
 export default function GameLobbyPage({user}:{user:AuthUser}) {
   const {code=''}=useParams();const navigate=useNavigate();const {setUser}=useAuth();
@@ -23,11 +24,14 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   const [showDetails,setShowDetails]=useState(false);const [showChat,setShowChat]=useState(false);
   const [dialog,setDialog]=useState<'help'|'account'|null>(null);const [placements,setPlacements]=useState<Placement[]>([]);const [selected,setSelected]=useState<string|null>(null);
   const [invalidTileIds,setInvalidTileIds]=useState<string[]>([]);
+  const [rackOrder,setRackOrder]=useState<string[]>([]);
   const [blank,setBlank]=useState<{tileId:string;row:number;col:number}|null>(null);
   const [wordPopup,setWordPopup]=useState<{move:MatchMove;automatic:boolean}|null>(null);
   const dismissWordPopup=useCallback(()=>setWordPopup(null),[]);
   const [clock,setClock]=useState(Date.now());const seenWord=useRef('');const acceptedVersion=useRef(-1);const offset=useRef(0);
   const match=lobby?.match;const ownTurn=match?.phase==='playing'&&match.currentUid===user.uid;const host=lobby?.hostUid===user.uid;
+  const personalRack=orderedRack(match?.rack??[],rackOrder);
+  useEffect(()=>setRackOrder([]),[code]);
   const accept=useCallback((next:GameLobby)=>{if(next.match&&next.match.version<acceptedVersion.current)return;acceptedVersion.current=next.match?.version??-1;if(next.match)offset.current=Date.parse(next.match.serverNow)-Date.now();setLobby(next);},[]);
   const {preview,checking,failed}=useMovePreview(code,match?.version,placements,Boolean(ownTurn&&!busy),accept);
   const alerts=useTurnAlert(ownTurn?`${code}:${match?.turnStartedAt}`:null);
@@ -43,7 +47,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   useEffect(()=>{const played=match?.moves.find(move=>move.kind==='play');if(played&&played.id!==seenWord.current){seenWord.current=played.id;if(Date.parse(match!.serverNow)-Date.parse(played.at)<60000)setWordPopup({move:played,automatic:true});}},[match?.moves]);
   async function action(kind:string) {
     if(!match||busy)return;setBusy(kind);setError('');
-    try{const response=await gameRequest<{lobby:GameLobby}>(`/${code}/actions`,'POST',{kind,version:match.version,requestId:crypto.randomUUID(),...(kind==='play'?{placements}:{})});accept(response.lobby);if(['play','pass','start'].includes(kind)){setPlacements([]);setSelected(null);}}
+    try{const response=await gameRequest<{lobby:GameLobby}>(`/${code}/actions`,'POST',{kind,version:match.version,requestId:crypto.randomUUID(),...(kind==='play'?{placements}:{})});accept(response.lobby);if(kind==='shuffle')setRackOrder([]);if(['play','pass','start'].includes(kind)){setPlacements([]);setSelected(null);}}
     catch(cause){if(cause instanceof GameApiError&&cause.status===404){navigate('/play',{replace:true});return;}if(cause instanceof GameApiError&&cause.lobby)accept(cause.lobby);if(kind==='play'&&cause instanceof GameApiError&&cause.status===400)setInvalidTileIds(placements.map(tile=>tile.tileId));setError(cause instanceof Error?cause.message:'Your action could not be completed.');}
     finally{setBusy('');}
   }
@@ -55,7 +59,13 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
     if(tile.letter==='?'&&!existing?.letter){setBlank({tileId,row,col});return;}
     setPlacements(previous=>[...previous.filter(item=>item.tileId!==tileId),{tileId,row,col,...(existing?.letter?{letter:existing.letter}:{})}]);setSelected(null);setError('');
   }
-  function returnTile(tileId:string){if(ownTurn&&!busy){setPlacements(previous=>previous.filter(tile=>tile.tileId!==tileId));setSelected(null);setError('');}}
+  function returnTile(tileId:string,beforeId?:string|null){
+    if(busy||!match||match.phase==='finished'||!match.rack.some(tile=>tile.id===tileId))return;
+    const pending=placements.some(tile=>tile.tileId===tileId);if(pending&&!ownTurn)return;
+    if(beforeId!==undefined)setRackOrder(previous=>moveRackTile(orderedRack(match.rack,previous).map(tile=>tile.id),tileId,beforeId));
+    if(pending)setPlacements(previous=>previous.filter(tile=>tile.tileId!==tileId));
+    setSelected(null);setError('');
+  }
   async function copy(){try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setError('Select and copy the game code to share it.');}}
   async function leave(){if(busy)return;setBusy('leave');try{await gameRequest(`/${code}/leave`,'POST',{});navigate('/play',{replace:true});}catch(cause){if(cause instanceof GameApiError&&cause.status===404)navigate('/play',{replace:true});else setError('Could not leave the game. Please try again.');}finally{setBusy('');setConfirmClose(false);}}
   async function endGame(){
@@ -113,8 +123,8 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
                 {[['TW','Triple word','3× word'],['DW','Double word','2× word'],['TL','Triple letter','3× letter'],['DL','Double letter','2× letter']].map(([bonus,label,short])=><span key={bonus} title={label} className="flex items-center gap-1 sm:gap-1.5"><span className={`rounded px-1 py-0.5 text-[7px] font-black text-[#173c35] dark:text-[#bce9bb] sm:px-1.5 sm:text-[10px] ${premiumColors[bonus as keyof typeof premiumColors]}`}>{bonus}</span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>)}
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-t border-[#e3d9c8] dark:border-[#3b5143] py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:py-3">
-                <h2 className="text-[11px] font-black text-[#105727] dark:text-[#bce9bb] sm:text-sm">Your tiles</h2>
-                <LetterRack className="col-span-2 row-start-2 justify-center sm:justify-start" tiles={match.rack.filter(tile=>!placements.some(placement=>placement.tileId===tile.id))} selected={selected} disabled={Boolean(busy)||!ownTurn} onSelect={setSelected} onPlace={place} onReturn={returnTile}/>
+                <h2 className="text-[11px] font-black text-[#105727] dark:text-[#bce9bb] sm:text-sm">Your tiles<span className="ml-1.5 text-[8px] font-semibold text-[#607986] dark:text-[#aab8aa] sm:text-[10px]">Drag to arrange</span></h2>
+                <LetterRack className="col-span-2 row-start-2 justify-center sm:justify-start" tiles={personalRack.filter(tile=>!placements.some(placement=>placement.tileId===tile.id))} selected={selected} disabled={Boolean(busy)||match.phase==='finished'} onSelect={id=>{if(ownTurn)setSelected(id);}} onPlace={place} onReturn={returnTile}/>
                 <div className="col-start-2 row-start-1 flex gap-1.5 sm:gap-2">
                   <button type="button" disabled={Boolean(busy)||placements.length>0||match.phase==='finished'} onClick={()=>action('shuffle')} className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#b8c6c7] dark:border-[#3b5143] bg-white/80 dark:bg-[#17251d] px-2 text-[10px] font-extrabold text-[#354a51] dark:text-[#e0e9df] hover:bg-green-50 hover:dark:bg-[#233b29] disabled:opacity-40 sm:min-h-8 sm:gap-1.5 sm:px-2.5 sm:text-sm"><Shuffle className="size-3 sm:size-3.5"/>Shuffle</button>
                 </div>

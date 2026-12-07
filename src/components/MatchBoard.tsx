@@ -22,7 +22,7 @@ function PlacedTile({tile,animate,invalid}:{tile:LetterTile;animate:boolean;inva
     <span className={`relative block h-full w-full ${landing?'animate-tile-drop':''}`}><TileFace tile={tile} small invalid={invalid}/></span>
   </span>;
 }
-export default function MatchBoard({board,placements,rack,canPlace,invalidTileIds,onPlace,onRecall}:{board:(BoardTile|null)[];placements:Placement[];rack:LetterTile[];canPlace:boolean;invalidTileIds:string[];onPlace:(row:number,col:number,tileId?:string)=>void;onRecall:(tileId:string)=>void}) {
+export default function MatchBoard({board,placements,rack,canPlace,invalidTileIds,onPlace,onRecall}:{board:(BoardTile|null)[];placements:Placement[];rack:LetterTile[];canPlace:boolean;invalidTileIds:string[];onPlace:(row:number,col:number,tileId?:string)=>void;onRecall:(tileId:string,beforeId?:string|null)=>void}) {
   const [focus,setFocus]=useState({row:7,col:7});
   const drag=useTileDrag(!canPlace,onPlace,onRecall);
   const [initialTileIds]=useState(()=>new Set(board.flatMap(tile=>tile?[tile.id]:[])));

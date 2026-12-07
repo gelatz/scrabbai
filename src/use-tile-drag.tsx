@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { LetterTile } from '../shared/match';
+import { rackInsertionTarget } from './rack-order';
 
 // Native drag handles mouse input; pointer capture provides immediate touch/pen
 // dragging without requiring a long press or scrolling the board sideways.
-export function useTileDrag(disabled:boolean,onPlace:(row:number,col:number,id:string)=>void,onReturn:(id:string)=>void) {
+export function useTileDrag(disabled:boolean,onPlace:(row:number,col:number,id:string)=>void,onReturn:(id:string,beforeId?:string|null)=>void) {
   const session=useRef<{pointerId:number;x:number;y:number;tile:LetterTile;moved:boolean}|null>(null);
   const suppressClick=useRef(false);
   const [ghost,setGhost]=useState<{tile:LetterTile;x:number;y:number}|null>(null);
@@ -18,7 +19,7 @@ export function useTileDrag(disabled:boolean,onPlace:(row:number,col:number,id:s
     const target=document.elementFromPoint(event.clientX,event.clientY);
     const cell=target?.closest<HTMLElement>('[data-board-row][data-board-col]');
     if(cell)onPlace(Number(cell.dataset.boardRow),Number(cell.dataset.boardCol),drag.tile.id);
-    else if(target?.closest('[data-letter-rack]'))onReturn(drag.tile.id);
+    else if(target?.closest('[data-letter-rack]'))onReturn(drag.tile.id,rackInsertionTarget(target,event.clientX));
   }
   function handlers(tile:LetterTile,enabled=true){return {
     onPointerDown:(event:PointerEvent<HTMLButtonElement>)=>{
