@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { LetterTile } from '../../shared/match';
 import { TileFace } from './MatchBoard';
 
-export default function LetterRack({ tiles, selected, disabled, onSelect }: {
+export default function LetterRack({ tiles, selected, disabled, onSelect, className = '' }: {
   tiles: LetterTile[];
   selected: string | null;
   disabled: boolean;
   onSelect: (id: string | null) => void;
+  className?: string;
 }) {
   const elements = useRef(new Map<string, HTMLSpanElement>());
   const previous = useRef<{ order: string[]; positions: Map<string, { x: number; y: number }> } | null>(null);
@@ -55,13 +56,13 @@ export default function LetterRack({ tiles, selected, disabled, onSelect }: {
     return () => { preference.removeEventListener('change', cancel); cancel(); };
   }, []);
 
-  return <div className="relative flex min-h-9 flex-wrap gap-[3px]" aria-label="Your letter rack">
-    {tiles.map(tile => <span key={tile.id} ref={element => { if (element) elements.current.set(tile.id, element); else elements.current.delete(tile.id); }} className="relative inline-flex size-[34px]">
+  return <div className={`relative flex min-h-8 min-w-0 flex-nowrap gap-[3px] sm:min-h-9 ${className}`} aria-label="Your letter rack">
+    {tiles.map(tile => <span key={tile.id} ref={element => { if (element) elements.current.set(tile.id, element); else elements.current.delete(tile.id); }} className="relative inline-flex size-8 shrink-0 sm:size-[34px]">
       <button type="button" draggable={!disabled}
         onDragStart={event => { event.dataTransfer.setData('text/scrabbai-tile', tile.id); onSelect(tile.id); }}
         disabled={disabled} aria-label={`${tile.letter === '?' ? 'Blank' : tile.letter}, ${tile.value} points`}
         aria-pressed={selected === tile.id} onClick={() => onSelect(selected === tile.id ? null : tile.id)}
-        className={`size-[34px] rounded-[4px] outline-offset-3 transition ${selected === tile.id ? '-translate-y-1 ring-2 ring-[#378c31]' : ''} disabled:cursor-default`}>
+        className={`size-8 rounded-[4px] outline-offset-3 transition sm:size-[34px] ${selected === tile.id ? '-translate-y-1 ring-2 ring-[#378c31]' : ''} disabled:cursor-default`}>
         <TileFace tile={tile}/>
       </button>
     </span>)}

@@ -85,6 +85,8 @@ Accepted moves refill the rack, update scores, and pass the turn. Word meanings 
 
 An accepted **Play word** replays the drop-and-smoke landing for the submitted tiles. Invalid moves leave those tiles in place with red outlines until the placement is edited. The turn clock blinks red and white at ten seconds or less. Reduced-motion mode disables hopping/dropping and uses a steady red timer warning.
 
+On phones, the full 15-column board scales to the available width, including tile letters and point values. A compact turn/timer bar stays above it, with the seven-tile rack and move controls below. **Players & moves** and **Game chat** expand the additional panels when needed; desktop keeps its side panel. The setup preview uses a centered, evenly aligned PLAY illustration.
+
 Two consecutive passes per player end the match. Emptying a rack when the bag is empty also ends it. Remaining rack points are deducted; a player who goes out receives the other players' remaining points. Leaving during play forfeits the seat and returns those tiles to the bag. With fewer than two players left, the remaining player wins. Any current member can select **End game** and confirm to close the room for everyone. The initiating player returns to `/play` immediately; other players return on their next sync, normally within two seconds. Closed or expired room links also return to game setup.
 
 `006_match_state.sql` persists the board, bag, racks, scores, turn, and recent moves in Neon. Room-row locks serialize actions; versions reject stale moves and request IDs prevent duplicate plays/passes. Browser updates sync every two seconds, with server-controlled turn timing. Games survive page refreshes and server restarts until the room expires.

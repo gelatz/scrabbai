@@ -127,7 +127,7 @@ export default function GameSetupPage({ user }: { user: AuthUser }) {
         </section>
         <aside aria-labelledby="summary-title" className="rounded-[17px] border border-[#127036] bg-[radial-gradient(ellipse_at_60%_25%,#136c2a66,transparent),linear-gradient(125deg,#0d682e,#005325)] px-7 pt-3 pb-6 text-[#fffbe8] shadow-[0_3px_5px_#70522e18]">
           <h2 id="summary-title" className="text-2xl font-black">Your game</h2>
-          <div className="mt-3 mb-5"><GameBoard mini /></div>
+          <div className="mt-3 mb-4 flex w-full min-w-0 items-center justify-center"><GameBoard mini /></div>
           <dl className="text-sm font-bold" aria-live="polite" aria-atomic="true">
             {[['Language', settings.language], ['Players', `${settings.players} players`], ['Timer', settings.timer === 0 ? 'No timer' : `${settings.timer < 60 ? `${settings.timer} sec` : `${settings.timer / 60} min`} / turn`], ['Access', settings.privateGame ? 'Private' : 'Public']].map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 border-b border-[#c9d9bc80] py-1 last:border-0"><dt className="font-semibold">{label}</dt><dd className="text-right font-extrabold">{value}</dd></div>)}
           </dl>
