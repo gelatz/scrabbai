@@ -109,7 +109,7 @@ The first command is a dry run. Choose `--language Filipino` for Tagalog workboo
 
 ## Vercel deployment
 
-The GitHub repository is `gelatz/scrabbai`; the Vercel project is `scrabbai` in `gelatzs-projects`. `server.ts` exports the existing Express app without starting a listener. `vercel.json` selects the Express framework, Node 26 (also pinned in `package.json`), and the Singapore region. `npm run build:vercel` builds the React app and copies its generated assets into `public/assets` for Vercel's CDN. The function bundles `dist/index.html` and serves protected SPA routes through the existing session checks. Local `npm run dev` and `npm start` remain available.
+The GitHub repository is `gelatz/scrabbai`; the Vercel project is `scrabbai` in `gelatzs-projects`. `server.mjs` exports the compiled Express app without starting a listener. The build compiles the TypeScript backend before Vercel bundles it. `vercel.json` selects the Express framework, Node 26 (also pinned in `package.json`), and the Singapore region. `npm run build:vercel` builds the React app and copies its generated assets into `public/assets` for Vercel's CDN. The function bundles `dist/index.html` and serves protected SPA routes through the existing session checks. Local `npm run dev` and `npm start` remain available.
 
 Set `DATABASE_URL`, `SESSION_SECRET`, `SESSION_COOKIE_SECURE=true`, and `NEON_BRANCH=production` as production environment variables in Vercel. Keep credentials out of Git and client-side variable prefixes. The direct migration URL is only needed locally. Vercel proxy headers are trusted for HTTPS session cookies and same-origin checks. No migrations run during deployment; apply reviewed migrations separately with the local migration command.
 
