@@ -79,6 +79,11 @@ function normalizeCode(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Z0-9]{6}$/.test(value.trim().toUpperCase())) throw new RoomError(400, 'Enter a six-character game code.');
   return value.trim().toUpperCase();
 }
+async function lookupWords(client: PoolClient, words: {word:string}[], language: string, includeDefinitions=true) {
+  const columns=includeDefinitions?'word,definition':"word,''::text AS definition";
+  const result=await client.query<{word:string;definition:string}>(`SELECT ${columns} FROM public.dictionary_words WHERE word=ANY($1::text[]) AND language=$2 AND status=$3 AND deleted_at IS NULL`,[words.map(item=>item.word),language,'active']);
+  return new Map(result.rows.map(row=>[row.word,row.definition]));
+}
 export function createGamesRouter() {
   const router = Router();
   const chats = process.env.VERCEL === '1' ? new VercelGameChatStore() : new GameChatStore();
@@ -156,6 +161,31 @@ export function createGamesRouter() {
     });
     res.json({lobby:result});
   });
+  const previewRequests=rateLimit({windowMs:60000,limit:120,standardHeaders:'draft-8',legacyHeaders:false,
+    keyGenerator:(_req,res)=>String((res.locals.gameUser as AuthUser).uid),message:{message:'Please wait a moment before checking another word.'}});
+  router.post('/:code/validate',requireSameOrigin,previewRequests,async(req,res)=>{
+    const {version,placements}=req.body??{};
+    if(!Number.isSafeInteger(version))throw new RoomError(400,'Refresh the match before checking your word.');
+    const code=normalizeCode(req.params.code);const user=res.locals.gameUser as AuthUser;
+    const result=await transaction(user.uid,async client=>{
+      const room=await roomForUpdate(client,code);
+      if(room.state!=='lobby')throw new RoomError(404,'This game is not open.');
+      const members=await lobby(client,room);
+      if(!members.players.some(player=>player.uid===user.uid))throw new RoomError(403,'Join this game first.');
+      const state=await syncMatch(client,room,members.players);
+      // A preview never consumes tiles or changes scores. Clock transitions still apply.
+      if(state.version!==version)return {stale:true,lobby:await playerLobby(client,room,user.uid)};
+      if(state.phase!=='playing'||state.currentUid!==user.uid)throw new RoomError(403,'Wait for your turn to check a word.');
+      let plan;
+      try{plan=analyzeMove(state.board,state.racks[user.uid],placements as Placement[],user.uid,room.language);}
+      catch(error){return {preview:{version:state.version,valid:false,invalidWords:[],message:(error as Error).message}};}
+      const dictionary=await lookupWords(client,plan.words,room.language,false);
+      const invalidWords=[...new Set(plan.words.filter(word=>!dictionary.has(word.word)).map(word=>word.word))];
+      return {preview:{version:state.version,valid:!invalidWords.length,invalidWords,
+        message:invalidWords.length?`${invalidWords.join(', ')}: not in the active ${room.language} dictionary.`:'Word checked. Ready to play.'}};
+    });
+    res.status('stale' in result?409:200).json('stale' in result?{lobby:result.lobby,message:'The match changed. Checking the updated board.'}:result);
+  });
   router.post('/:code/actions', requireSameOrigin, matchRequests, async (req,res)=>{
     const {kind,requestId,version,placements}=req.body??{};
     if(!['start','shuffle','swap','pass','play'].includes(kind) || typeof requestId!=='string' || !/^[a-f0-9-]{36}$/i.test(requestId) || !Number.isSafeInteger(version)) throw new RoomError(400,'Refresh the match and try your action again.');
@@ -184,8 +214,7 @@ export function createGamesRouter() {
           else {
             let plan;
             try {plan=analyzeMove(state.board,state.racks[user.uid],placements as Placement[],user.uid,room.language);} catch(error) {throw new RoomError(400,(error as Error).message);}
-            const definitions=await client.query<{word:string;definition:string}>('SELECT word,definition FROM public.dictionary_words WHERE word=ANY($1::text[]) AND language=$2 AND status=$3 AND deleted_at IS NULL',[plan.words.map(word=>word.word),room.language,'active']);
-            const dictionary=new Map(definitions.rows.map(row=>[row.word,row.definition]));
+            const dictionary=await lookupWords(client,plan.words,room.language);
             const invalid=plan.words.filter(word=>!dictionary.has(word.word));
             if(invalid.length) throw new RoomError(400,`${invalid.map(word=>word.word).join(', ')} ${invalid.length===1?'is':'are'} not active in the ${room.language} dictionary.`);
             commitPlay(state,user.uid,plan,plan.words.map(word=>({...word,definition:dictionary.get(word.word)!})),Date.now());

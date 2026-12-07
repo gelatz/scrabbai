@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, CircleStop, Clock3, Copy, LoaderCircle, LockKeyhole, LogOut, MessageCircle, Settings2, Shuffle, UsersRound } from 'lucide-react';
+import { Check, CircleStop, Clock3, Copy, LoaderCircle, LockKeyhole, LogOut, MessageCircle, Settings2, Shuffle, UsersRound, Volume2, VolumeX } from 'lucide-react';
 import type { AuthUser } from '../../shared/auth';
 import type { GameLobby } from '../../shared/games';
 import { analyzeMove, type MatchMove, type Placement } from '../../shared/match';
@@ -13,6 +13,8 @@ import LetterRack from '../components/LetterRack';
 import WordMeaningPopup from '../components/WordMeaningPopup';
 import GameChat from '../components/GameChat';
 import ThemeToggle from '../components/ThemeToggle';
+import { useMovePreview } from '../use-move-preview';
+import { useTurnAlert } from '../use-turn-alert';
 
 export default function GameLobbyPage({user}:{user:AuthUser}) {
   const {code=''}=useParams();const navigate=useNavigate();const {setUser}=useAuth();
@@ -26,12 +28,15 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   const dismissWordPopup=useCallback(()=>setWordPopup(null),[]);
   const [clock,setClock]=useState(Date.now());const seenWord=useRef('');const acceptedVersion=useRef(-1);const offset=useRef(0);
   const match=lobby?.match;const ownTurn=match?.phase==='playing'&&match.currentUid===user.uid;const host=lobby?.hostUid===user.uid;
-  function accept(next:GameLobby) {if(next.match&&next.match.version<acceptedVersion.current)return;acceptedVersion.current=next.match?.version??-1;if(next.match)offset.current=Date.parse(next.match.serverNow)-Date.now();setLobby(next);}
+  const accept=useCallback((next:GameLobby)=>{if(next.match&&next.match.version<acceptedVersion.current)return;acceptedVersion.current=next.match?.version??-1;if(next.match)offset.current=Date.parse(next.match.serverNow)-Date.now();setLobby(next);},[]);
+  const {preview,checking,failed}=useMovePreview(code,match?.version,placements,Boolean(ownTurn&&!busy),accept);
+  const alerts=useTurnAlert(ownTurn?`${code}:${match?.turnStartedAt}`:null);
+  const outlinedTileIds=preview?.invalidWords.length?placements.map(tile=>tile.tileId):invalidTileIds;
   useEffect(()=>{
     let active=true;let timer:ReturnType<typeof setTimeout>;const controller=new AbortController();acceptedVersion.current=-1;seenWord.current='';setLobby(null);setError('');setUnavailable(false);setWordPopup(null);setShowDetails(false);setShowChat(false);
     async function refresh(){let stop=false;try{const response=await gameRequest<{lobby:GameLobby}>(`/${encodeURIComponent(code)}/sync`,'POST',{},controller.signal);if(active){accept(response.lobby);setError(previous=>previous.startsWith('Connection interrupted')?'':previous);}}catch(cause){if(!active)return;if(cause instanceof GameApiError&&cause.status===401){setUser(null);navigate('/login',{replace:true});stop=true;}else if(cause instanceof GameApiError&&cause.status===404){navigate('/play',{replace:true});stop=true;}else if(cause instanceof GameApiError&&cause.status===403){setLobby(null);setUnavailable(true);setError(cause.message);stop=true;}else setError('Connection interrupted. Reconnecting to your match…');}finally{if(active&&!stop)timer=setTimeout(refresh,2000);}}
     void refresh();return()=>{active=false;controller.abort();clearTimeout(timer);};
-  },[code,navigate,setUser]);
+  },[code,navigate,setUser,accept]);
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),500);return()=>clearInterval(timer);},[]);
   useEffect(()=>{setPlacements([]);setSelected(null);setBlank(null);},[match?.currentUid,match?.turnStartedAt,match?.phase]);
   useEffect(()=>{setInvalidTileIds([]);},[placements]);
@@ -44,9 +49,13 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   }
   function place(row:number,col:number,tileId=selected??undefined) {
     if(!ownTurn||busy||!tileId||!match)return;const tile=match.rack.find(tile=>tile.id===tileId);
-    if(!tile||placements.some(item=>item.tileId===tileId||item.row===row&&item.col===col)||match.board[row*15+col])return;
-    if(tile.letter==='?'){setBlank({tileId,row,col});return;}setPlacements(previous=>[...previous,{tileId,row,col}]);setSelected(null);setError('');
+    if(!tile||row<0||row>14||col<0||col>14||placements.some(item=>item.tileId!==tileId&&item.row===row&&item.col===col)||match.board[row*15+col])return;
+    const existing=placements.find(item=>item.tileId===tileId);
+    if(existing?.row===row&&existing.col===col)return;
+    if(tile.letter==='?'&&!existing?.letter){setBlank({tileId,row,col});return;}
+    setPlacements(previous=>[...previous.filter(item=>item.tileId!==tileId),{tileId,row,col,...(existing?.letter?{letter:existing.letter}:{})}]);setSelected(null);setError('');
   }
+  function returnTile(tileId:string){if(ownTurn&&!busy){setPlacements(previous=>previous.filter(tile=>tile.tileId!==tileId));setSelected(null);setError('');}}
   async function copy(){try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setError('Select and copy the game code to share it.');}}
   async function leave(){if(busy)return;setBusy('leave');try{await gameRequest(`/${code}/leave`,'POST',{});navigate('/play',{replace:true});}catch(cause){if(cause instanceof GameApiError&&cause.status===404)navigate('/play',{replace:true});else setError('Could not leave the game. Please try again.');}finally{setBusy('');setConfirmClose(false);}}
   async function endGame(){
@@ -56,7 +65,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
     finally{setBusy('');setConfirmClose(false);}
   }
   let moveScore=0;let moveHint='Place tiles in a single row or column.';
-  if(match&&placements.length){try{moveScore=analyzeMove(match.board,match.rack,placements,user.uid,lobby!.settings.language).score;moveHint='Ready to check against the dictionary.';}catch(cause){moveHint=(cause as Error).message;}}
+  if(match&&placements.length){try{moveScore=analyzeMove(match.board,match.rack,placements,user.uid,lobby!.settings.language).score;moveHint=preview?.message??(failed?'Dictionary check unavailable. Play word will retry.':checking?'Checking dictionary...':'Ready to check against the dictionary.');}catch(cause){moveHint=(cause as Error).message;}}
   const currentPlayer=lobby?.players.find(player=>player.uid===match?.currentUid);
   const remaining=match?.turnStartedAt&&lobby?.settings.timer?Math.max(0,Math.ceil((Date.parse(match.turnStartedAt)+lobby.settings.timer*1000-clock-offset.current)/1000)):null;
   const urgent=match?.phase==='playing'&&remaining!==null&&remaining<=10;
@@ -73,10 +82,11 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
         <Link to="/play" className="hidden rounded-lg bg-linear-to-b from-[#268b24] to-[#0b681c] px-4 py-1 text-base font-extrabold text-white sm:inline">Play</Link>
         <button type="button" onClick={()=>setDialog('help')} className="hidden text-sm font-extrabold text-[#48604e] dark:text-[#bce9bb] md:inline">How to play</button>
       </div>
-      <div className="flex shrink-0 items-center gap-2.5 sm:gap-5">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-5">
         <ThemeToggle/>
+        <button type="button" aria-label={alerts.enabled?'Mute turn sound and vibration':'Enable turn sound and vibration'} aria-pressed={alerts.enabled} title={alerts.enabled?'Turn alerts on':'Turn alerts muted'} onClick={alerts.toggle} className="grid size-7 place-items-center text-[#56686a] dark:text-[#aab8aa] sm:size-8">{alerts.enabled?<Volume2 className="size-4 sm:size-[19px]"/>:<VolumeX className="size-4 sm:size-[19px]"/>}</button>
         <button type="button" aria-label="Game settings and help" onClick={()=>setDialog('help')} className="grid size-8 place-items-center text-[#56686a] dark:text-[#aab8aa]"><Settings2 className="size-[18px] sm:size-[23px]"/></button>
-        <span className="h-6 w-px bg-stone-300 sm:h-7"/>
+        <span className="hidden h-7 w-px bg-stone-300 sm:inline"/>
         <button type="button" aria-label="Your account" onClick={()=>setDialog('account')} className="flex items-center gap-3 text-sm font-extrabold text-[#455b4b] dark:text-[#bce9bb]"><span className="grid size-7 place-items-center rounded-full bg-[#298b20] text-base text-white sm:size-9 sm:text-xl">{(user.firstName||user.username).charAt(0).toUpperCase()}</span><span className="hidden sm:inline">You</span></button>
       </div>
     </header>
@@ -98,19 +108,19 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
         <div className="grid min-w-0 items-start gap-2.5 sm:gap-5 lg:grid-cols-[1.53fr_1fr]">
           <div className="min-w-0">
             <section aria-label="Game board and your tiles" className="min-w-0 rounded-xl border border-[#ddc9b0] dark:border-[#3b5143] bg-white/50 dark:bg-[#17251d] px-2 pt-2 pb-2.5 shadow-[0_2px_4px_#77532d10] sm:rounded-[17px] sm:px-5 sm:pt-3 sm:pb-4">
-              <MatchBoard board={match.board} placements={placements} rack={match.rack} canPlace={ownTurn&&!busy} invalidTileIds={invalidTileIds} onPlace={place} onRecall={tileId=>{if(!busy){setPlacements(previous=>previous.filter(tile=>tile.tileId!==tileId));setError('');}}}/>
+              <MatchBoard board={match.board} placements={placements} rack={match.rack} canPlace={ownTurn&&!busy} invalidTileIds={outlinedTileIds} onPlace={place} onRecall={returnTile}/>
               <div className="my-2 flex flex-wrap justify-center gap-x-2 gap-y-1 text-[8px] font-semibold text-[#49616b] dark:text-[#e0e9df] sm:mt-3 sm:mb-4 sm:gap-x-5 sm:gap-y-2 sm:text-[11px]">
                 {[['TW','Triple word','3× word'],['DW','Double word','2× word'],['TL','Triple letter','3× letter'],['DL','Double letter','2× letter']].map(([bonus,label,short])=><span key={bonus} title={label} className="flex items-center gap-1 sm:gap-1.5"><span className={`rounded px-1 py-0.5 text-[7px] font-black text-[#173c35] dark:text-[#bce9bb] sm:px-1.5 sm:text-[10px] ${premiumColors[bonus as keyof typeof premiumColors]}`}>{bonus}</span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>)}
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-t border-[#e3d9c8] dark:border-[#3b5143] py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:py-3">
                 <h2 className="text-[11px] font-black text-[#105727] dark:text-[#bce9bb] sm:text-sm">Your tiles</h2>
-                <LetterRack className="col-span-2 row-start-2 justify-center sm:justify-start" tiles={match.rack.filter(tile=>!placements.some(placement=>placement.tileId===tile.id))} selected={selected} disabled={Boolean(busy)||!ownTurn} onSelect={setSelected}/>
+                <LetterRack className="col-span-2 row-start-2 justify-center sm:justify-start" tiles={match.rack.filter(tile=>!placements.some(placement=>placement.tileId===tile.id))} selected={selected} disabled={Boolean(busy)||!ownTurn} onSelect={setSelected} onPlace={place} onReturn={returnTile}/>
                 <div className="col-start-2 row-start-1 flex gap-1.5 sm:gap-2">
                   <button type="button" disabled={Boolean(busy)||placements.length>0||match.phase==='finished'} onClick={()=>action('shuffle')} className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#b8c6c7] dark:border-[#3b5143] bg-white/80 dark:bg-[#17251d] px-2 text-[10px] font-extrabold text-[#354a51] dark:text-[#e0e9df] hover:bg-green-50 hover:dark:bg-[#233b29] disabled:opacity-40 sm:min-h-8 sm:gap-1.5 sm:px-2.5 sm:text-sm"><Shuffle className="size-3 sm:size-3.5"/>Shuffle</button>
                 </div>
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-[#e3d9c8] dark:border-[#3b5143] pt-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:pt-3">
-                <div className="min-w-0 sm:max-w-[265px]"><p className="text-[10px] font-black text-[#11552a] dark:text-[#bce9bb] sm:text-sm">Move score: {moveScore} pts</p><p className="mt-0.5 text-[9px] leading-tight text-[#607986] dark:text-[#aab8aa] sm:text-xs">{ownTurn?moveHint:match.phase==='waiting'?'Waiting for the host to start.':match.phase==='finished'?'The match has finished.':'Waiting for your turn.'}</p></div>
+                <div className="min-w-0 sm:max-w-[265px]"><p className="text-[10px] font-black text-[#11552a] dark:text-[#bce9bb] sm:text-sm">Move score: {moveScore} pts</p><p role="status" aria-live="polite" className={`mt-0.5 text-[9px] leading-tight sm:text-xs ${preview?.invalidWords.length?'text-red-700 dark:text-red-300':'text-[#607986] dark:text-[#aab8aa]'}`}>{ownTurn?moveHint:match.phase==='waiting'?'Waiting for the host to start.':match.phase==='finished'?'The match has finished.':'Waiting for your turn.'}</p></div>
                 <div className="flex gap-1 sm:flex-wrap sm:gap-2">
                   {placements.length>0&&<button type="button" disabled={Boolean(busy)} onClick={()=>{setPlacements([]);setSelected(null);setError('');}} className="min-h-8 rounded-md border border-stone-300 dark:border-[#3b5143] px-2 text-[10px] font-bold text-stone-600 dark:text-stone-400 sm:py-2 sm:text-sm">Recall</button>}
                   <button type="button" disabled={!ownTurn||Boolean(busy)} onClick={()=>action('pass')} className="min-h-8 rounded-md border border-[#b8c6c7] dark:border-[#3b5143] bg-white/80 dark:bg-[#17251d] px-3 text-[10px] font-bold text-[#30464f] dark:text-[#e0e9df] disabled:opacity-40 sm:min-h-9 sm:px-5 sm:text-sm">Pass</button>
@@ -145,7 +155,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
     </main>
     {wordPopup&&<WordMeaningPopup key={wordPopup.move.id} move={wordPopup.move} automatic={wordPopup.automatic} onClose={dismissWordPopup}/>}
     {blank&&<Modal title="Choose your blank tile’s letter" onClose={()=>setBlank(null)}><div className="grid grid-cols-7 gap-2">{[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',...(lobby?.settings.language==='Filipino'?['Ñ']:[])].map(letter=><button type="button" key={letter} onClick={()=>{setPlacements(previous=>[...previous,{...blank,letter}]);setBlank(null);setSelected(null);}} className="grid size-9 place-items-center rounded border border-[#d6bf7c] dark:border-[#3b5143] bg-[#fff4ca] dark:bg-[#49212c] text-lg font-black text-forest">{letter}</button>)}</div><p className="mt-4 text-sm">Blank tiles are worth zero points.</p></Modal>}
-    {dialog&&<Modal title={dialog==='account'?'Your account':'How to play'} onClose={()=>setDialog(null)}>{dialog==='account'?<><p className="font-bold text-forest">{user.firstName} {user.lastName}</p><p className="text-sm">@{user.username}</p><button type="button" onClick={()=>{setDialog(null);host?setConfirmClose(true):leave();}} className="mt-5 inline-flex items-center gap-2 rounded-lg border border-stone-300 dark:border-[#3b5143] px-4 py-2 font-bold"><LogOut size={18}/>{host?'End game':'Leave game'}</button></>:<div className="space-y-3 text-sm"><p>Select a tile from your rack, then select an empty square. You can also drag tiles onto the board. Select a pending board tile to return it, or use Recall.</p><p>The first word covers the center. Later words connect to existing tiles in one row or column. Every formed word must be active in the {lobby?.settings.language||'selected'} dictionary.</p><p>Shuffle randomizes your rack. Pass advances the turn. Two consecutive passes per player end the match.</p><p>DL / TL multiply letters. DW / TW multiply words. Using all seven tiles adds 50 points.</p></div>}</Modal>}
+    {dialog&&<Modal title={dialog==='account'?'Your account':'How to play'} onClose={()=>setDialog(null)}>{dialog==='account'?<><p className="font-bold text-forest">{user.firstName} {user.lastName}</p><p className="text-sm">@{user.username}</p><button type="button" onClick={()=>{setDialog(null);host?setConfirmClose(true):leave();}} className="mt-5 inline-flex items-center gap-2 rounded-lg border border-stone-300 dark:border-[#3b5143] px-4 py-2 font-bold"><LogOut size={18}/>{host?'End game':'Leave game'}</button></>:<div className="space-y-3 text-sm"><p>Select a rack tile, then an empty square, or drag it onto the board. Before playing, drag any pending tile to another empty square or back to your rack. You can also tap a pending tile to return it.</p><p>The first word covers the center. Later words connect to existing tiles in one row or column. Every formed word must be active in the {lobby?.settings.language||'selected'} dictionary. Red outlines appear automatically when a formed word is missing from that dictionary.</p><p>A chime and vibration announce your turn where supported. Interact with the page to enable audio. Use the speaker button to mute or enable alerts.</p><p>Shuffle randomizes your rack. Pass advances the turn. Two consecutive passes per player end the match.</p><p>DL / TL multiply letters. DW / TW multiply words. Using all seven tiles adds 50 points.</p></div>}</Modal>}
     {confirmClose&&<Modal title="End this game for everyone?" onClose={()=>{if(!busy)setConfirmClose(false);}}><p>All players will return to the game setup page. This room will close and the current match cannot continue.</p><div className="mt-6 flex gap-3"><button type="button" disabled={Boolean(busy)} onClick={()=>setConfirmClose(false)} className="min-h-11 flex-1 rounded-lg border border-stone-300 dark:border-[#3b5143] font-bold">Keep playing</button><button type="button" disabled={Boolean(busy)} onClick={endGame} className="min-h-11 flex-1 rounded-lg bg-[#a33e2d] font-extrabold text-white">{busy==='end'?'Ending...':'End game'}</button></div></Modal>}
   </div>;
 }

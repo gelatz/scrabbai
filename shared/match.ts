@@ -1,6 +1,7 @@
 export interface LetterTile { id: string; letter: string; value: number; }
 export interface BoardTile extends LetterTile { blank: boolean; uid: number; }
 export interface Placement { tileId: string; row: number; col: number; letter?: string; }
+export interface MovePreview { version: number; valid: boolean; invalidWords: string[]; message: string; }
 export interface PlayedWord { word: string; definition: string; points: number; }
 export interface MatchMove { id: string; uid: number; name: string; kind: 'play' | 'pass' | 'timeout' | 'start' | 'leave'; points: number; words: PlayedWord[]; at: string; }
 export interface StoredMatch {

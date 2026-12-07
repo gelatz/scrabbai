@@ -1,5 +1,6 @@
 import { useEffect, useState, type DragEvent } from 'react';
 import { squareBonus, type BoardTile, type LetterTile, type Placement } from '../../shared/match';
+import { useTileDrag } from '../use-tile-drag';
 
 export const premiumColors = { TW:'bg-[#f5abc4] dark:bg-[#79344e]', DW:'bg-[#fae2b9] dark:bg-[#725329]', TL:'bg-[#acdcf4] dark:bg-[#254e68]', DL:'bg-[#baf0d0] dark:bg-[#27553f]', '':'bg-[#e6f0d3] dark:bg-[#253b2c]' };
 export function TileFace({tile,small=false,invalid=false}:{tile:Pick<LetterTile,'letter'|'value'>;small?:boolean;invalid?:boolean}) {
@@ -23,6 +24,7 @@ function PlacedTile({tile,animate,invalid}:{tile:LetterTile;animate:boolean;inva
 }
 export default function MatchBoard({board,placements,rack,canPlace,invalidTileIds,onPlace,onRecall}:{board:(BoardTile|null)[];placements:Placement[];rack:LetterTile[];canPlace:boolean;invalidTileIds:string[];onPlace:(row:number,col:number,tileId?:string)=>void;onRecall:(tileId:string)=>void}) {
   const [focus,setFocus]=useState({row:7,col:7});
+  const drag=useTileDrag(!canPlace,onPlace,onRecall);
   const [initialTileIds]=useState(()=>new Set(board.flatMap(tile=>tile?[tile.id]:[])));
   const staged=new Map(placements.map(item=>[item.row*15+item.col,item]));
   function drop(event:DragEvent,row:number,col:number) {event.preventDefault();const id=event.dataTransfer.getData('text/scrabbai-tile');if(id)onPlace(row,col,id);}
@@ -33,13 +35,16 @@ export default function MatchBoard({board,placements,rack,canPlace,invalidTileId
       const isPending=Boolean(pending&&original);const invalid=isPending&&invalidTileIds.includes(pending!.tileId);
       const tile=pending&&original?{...original,letter:original.letter==='?'?pending.letter||'?':original.letter}:board[index];const bonus=squareBonus(row,col);
       return <button type="button" role="gridcell" id={`square-${row}-${col}`} key={col} tabIndex={focus.row===row&&focus.col===col?0:-1}
+        data-board-row={row} data-board-col={col} draggable={canPlace&&isPending}
+        {...(isPending&&tile?drag.handlers(tile):{})}
+        onDragStart={event=>{if(!canPlace||!pending){event.preventDefault();return;}event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/scrabbai-tile',pending.tileId);}}
         aria-invalid={invalid||undefined}
         aria-label={`Row ${row+1}, column ${String.fromCharCode(65+col)}: ${tile?`${tile.letter}, ${tile.value} points${pending?', your pending tile':''}`:bonus?`${bonus}, empty`:'empty'}`}
         onFocus={()=>setFocus({row,col})} onKeyDown={event=>{const offsets:Record<string,[number,number]>={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};const delta=offsets[event.key];if(delta){event.preventDefault();document.getElementById(`square-${Math.max(0,Math.min(14,row+delta[0]))}-${Math.max(0,Math.min(14,col+delta[1]))}`)?.focus();}}}
         onDragOver={event=>{if(canPlace&&!tile)event.preventDefault();}} onDrop={event=>drop(event,row,col)} onClick={()=>pending?onRecall(pending.tileId):!tile&&onPlace(row,col)}
-        className={`relative aspect-square min-w-0 border-r border-b border-[#a8bd8d] dark:border-[#4c674e] p-[.5px] text-[clamp(5px,1.8cqw,10px)] leading-none font-black text-[#183e30] dark:text-[#f3f1d8] outline-none first:border-l sm:p-px ${premiumColors[bonus]} ${col===0?'border-l':''} ${row===0?'border-t':''} ${isPending?`z-1 ring-2 ring-inset ${invalid?'ring-[#d52d38]':'ring-[#438a38]'}`:''} focus-visible:z-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-green-900 ${canPlace&&!tile?'hover:brightness-95':''}`}>
+        className={`relative aspect-square min-w-0 border-r border-b border-[#a8bd8d] dark:border-[#4c674e] p-[.5px] text-[clamp(5px,1.8cqw,10px)] leading-none font-black text-[#183e30] dark:text-[#f3f1d8] outline-none first:border-l sm:p-px ${premiumColors[bonus]} ${col===0?'border-l':''} ${row===0?'border-t':''} ${isPending?`z-1 ring-2 ring-inset ${canPlace?'touch-none cursor-grab active:cursor-grabbing':''} ${invalid?'ring-[#d52d38]':'ring-[#438a38]'}`:''} focus-visible:z-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-green-900 ${canPlace&&!tile?'hover:brightness-95':''}`}>
         {tile?<PlacedTile key={`${tile.id}:${isPending?'pending':'committed'}`} tile={tile} animate={!initialTileIds.has(tile.id)} invalid={invalid}/>:row===7&&col===7?'★':bonus}
       </button>;
     })}</div>)}
-  </div></div>;
+  </div>{drag.overlay}</div>;
 }

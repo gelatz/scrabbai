@@ -1,17 +1,21 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { LetterTile } from '../../shared/match';
 import { TileFace } from './MatchBoard';
+import { useTileDrag } from '../use-tile-drag';
 
-export default function LetterRack({ tiles, selected, disabled, onSelect, className = '' }: {
+export default function LetterRack({ tiles, selected, disabled, onSelect, onPlace, onReturn, className = '' }: {
   tiles: LetterTile[];
   selected: string | null;
   disabled: boolean;
   onSelect: (id: string | null) => void;
+  onPlace: (row:number,col:number,id:string) => void;
+  onReturn: (id:string) => void;
   className?: string;
 }) {
   const elements = useRef(new Map<string, HTMLSpanElement>());
   const previous = useRef<{ order: string[]; positions: Map<string, { x: number; y: number }> } | null>(null);
   const animations = useRef<Animation[]>([]);
+  const drag=useTileDrag(disabled,onPlace,onReturn);
 
   // Measure the slots, then animate each tile from its previous slot in an arc.
   // Keeping the same tile IDs makes server-driven shuffle responses animate too.
@@ -56,15 +60,17 @@ export default function LetterRack({ tiles, selected, disabled, onSelect, classN
     return () => { preference.removeEventListener('change', cancel); cancel(); };
   }, []);
 
-  return <div className={`relative flex min-h-8 min-w-0 flex-nowrap gap-[3px] sm:min-h-9 ${className}`} aria-label="Your letter rack">
+  return <div data-letter-rack="" onDragOver={event=>{if(!disabled&&event.dataTransfer.types.includes('text/scrabbai-tile'))event.preventDefault();}} onDrop={event=>{event.preventDefault();const id=event.dataTransfer.getData('text/scrabbai-tile');if(!disabled&&id)onReturn(id);}} className={`relative flex min-h-8 min-w-0 flex-nowrap gap-[3px] sm:min-h-9 ${className}`} aria-label="Your letter rack; drop pending tiles here to return them">
     {tiles.map(tile => <span key={tile.id} ref={element => { if (element) elements.current.set(tile.id, element); else elements.current.delete(tile.id); }} className="relative inline-flex size-8 shrink-0 sm:size-[34px]">
       <button type="button" draggable={!disabled}
-        onDragStart={event => { event.dataTransfer.setData('text/scrabbai-tile', tile.id); onSelect(tile.id); }}
+        {...drag.handlers(tile)}
+        onDragStart={event => { event.dataTransfer.effectAllowed='move'; event.dataTransfer.setData('text/scrabbai-tile', tile.id); onSelect(tile.id); }}
         disabled={disabled} aria-label={`${tile.letter === '?' ? 'Blank' : tile.letter}, ${tile.value} points`}
         aria-pressed={selected === tile.id} onClick={() => onSelect(selected === tile.id ? null : tile.id)}
-        className={`size-8 rounded-[4px] outline-offset-3 transition sm:size-[34px] ${selected === tile.id ? '-translate-y-1 ring-2 ring-[#378c31]' : ''} disabled:cursor-default`}>
+        className={`size-8 touch-none rounded-[4px] outline-offset-3 transition sm:size-[34px] ${selected === tile.id ? '-translate-y-1 ring-2 ring-[#378c31]' : ''} disabled:cursor-default`}>
         <TileFace tile={tile}/>
       </button>
     </span>)}
+    {drag.overlay}
   </div>;
 }

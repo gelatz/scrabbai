@@ -113,11 +113,33 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     state.version++;await pool.query('UPDATE public.game_rooms SET game_state=$1 WHERE code=$2',[JSON.stringify(state),code]);
     const owned=state.racks[ids[0]];
     const invalidWord='CAETSR';assert.equal((await pool.query("SELECT 1 FROM public.dictionary_words WHERE word=$1 AND language='English' AND status='active' AND deleted_at IS NULL",[invalidWord])).rowCount,0);
+    const invalidPlacements=[...invalidWord].map((letter,index)=>({tileId:owned.find(tile=>tile.letter===letter)!.id,row:7,col:4+index}));
+    const validationPath=`/api/games/${code}/validate`;
+    const previewPayload={version:state.version,placements:invalidPlacements};
+    assert.equal((await fetch(base+validationPath,{method:'POST',headers:{'Content-Type':'application/json','X-Scrabbai-Request':'1'},body:JSON.stringify(previewPayload)})).status,401);
+    assert.equal((await fetch(base+validationPath,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookies[0]},body:JSON.stringify(previewPayload)})).status,403);
+    assert.equal((await request(validationPath,2,previewPayload)).status,403,'Outsiders cannot check a room dictionary.');
+    assert.equal((await request(validationPath,1,previewPayload)).status,403,'Only the current player can preview a move.');
+    const previewInvalid=await request(validationPath,0,previewPayload);assert.equal(previewInvalid.status,200);
+    assert.deepEqual((await previewInvalid.json()).preview,{version:state.version,valid:false,invalidWords:[invalidWord],message:`${invalidWord}: not in the active English dictionary.`});
+    const stalePreview=await request(validationPath,0,{...previewPayload,version:state.version-1});assert.equal(stalePreview.status,409);assert.equal((await stalePreview.json()).lobby.match.version,state.version);
+    const incomplete=await request(validationPath,0,{version:state.version,placements:[{...invalidPlacements[0],row:0,col:0}]});
+    const incompleteResult=(await incomplete.json()).preview;assert.equal(incompleteResult.valid,false);assert.deepEqual(incompleteResult.invalidWords,[]);assert.match(incompleteResult.message,/center/,'Incomplete geometry is not marked as a dictionary rejection.');
+    const forgedPreview=await request(validationPath,0,{version:state.version,placements:[{tileId:'not-your-tile',row:7,col:7}]});assert.equal((await forgedPreview.json()).preview.valid,false);
+    // Language, status, and soft deletion use exactly the same rules as Play word.
+    await pool.query("INSERT INTO public.dictionary_words(word,language,status,definition,created_by) VALUES($1,'English','inactive','Preview fixture',$2),($1,'Filipino','active','Preview fixture',$2)",[invalidWord,ids[0]]);
+    assert.deepEqual((await (await request(validationPath,0,previewPayload)).json()).preview.invalidWords,[invalidWord]);
+    await pool.query("UPDATE public.dictionary_words SET status='active' WHERE word=$1 AND language='English' AND created_by=$2",[invalidWord,ids[0]]);
+    assert.equal((await (await request(validationPath,0,previewPayload)).json()).preview.valid,true);
+    await pool.query("UPDATE public.dictionary_words SET deleted_at=now() WHERE word=$1 AND language='English' AND created_by=$2",[invalidWord,ids[0]]);
+    assert.deepEqual((await (await request(validationPath,0,previewPayload)).json()).preview.invalidWords,[invalidWord]);
+    const afterPreviews=await pool.query('SELECT game_state FROM public.game_rooms WHERE code=$1',[code]);assert.deepEqual(afterPreviews.rows[0].game_state,state,'Previews never commit tiles, draw tiles, advance the turn, or add scores.');
     const invalid=await perform('play',0,{placements:[...invalidWord].map((letter,index)=>({tileId:owned.find(tile=>tile.letter===letter)!.id,row:7,col:4+index}))});assert.equal(invalid.status,400);lobby=await sync();assert.equal(lobby.match.board.filter(Boolean).length,0);assert.equal(lobby.match.scores[ids[0]],0);assert.equal(lobby.match.rack.length,7);
     const existingCat=await pool.query<{definition:string}>("SELECT definition FROM public.dictionary_words WHERE word='CAT' AND language='English' AND deleted_at IS NULL AND status='active'");
     let definition=existingCat.rows[0]?.definition;
     if(definition===undefined){definition='A small domesticated feline.';await pool.query("INSERT INTO public.dictionary_words(word,language,status,definition,created_by) VALUES('CAT','English','active',$1,$2)",[definition,ids[0]]);}
     const placements=[...'CAT'].map((letter,index)=>({tileId:owned.find(tile=>tile.letter===letter)!.id,row:7,col:6+index}));
+    const validPreview=await request(validationPath,0,{version:state.version,placements});assert.equal(validPreview.status,200);assert.equal((await validPreview.json()).preview.valid,true,'A real active Neon dictionary word is accepted before submitting it.');
     const snapshot=await sync();const requestId=randomUUID();const payload={kind:'play',version:snapshot.match.version,requestId,placements,score:99999};
     const played=await request(`/api/games/${code}/actions`,0,payload);assert.equal(played.status,200);lobby=(await played.json()).lobby;
     assert.equal(lobby.match.scores[ids[0]],10);assert.equal(lobby.match.currentUid,ids[1]);assert.equal(lobby.match.board.filter(Boolean).length,3);assert.equal(lobby.match.rack.length,7);assert.equal(lobby.match.bagRemaining,83);assert.equal(lobby.match.moves[0].words[0].word,'CAT');assert.equal(lobby.match.moves[0].words[0].definition,summarizeDefinition(definition));
