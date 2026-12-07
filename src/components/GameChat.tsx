@@ -1,0 +1,77 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowDown, LoaderCircle, MessageCircle, Send } from 'lucide-react';
+import type { GameChatSnapshot } from '../../shared/chat';
+import { gameRequest } from '../games-api';
+
+export default function GameChat({ code, uid, snapshot }: { code: string; uid: number; snapshot: GameChatSnapshot }) {
+  const [chat, setChat] = useState(snapshot);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [newMessages, setNewMessages] = useState(false);
+  const log = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const attempt = useRef<{ text: string; requestId: string } | null>(null);
+  const sendController = useRef<AbortController | null>(null);
+  const latestMessageId = chat.messages.at(-1)?.id;
+
+  function accept(next: GameChatSnapshot) {
+    setChat(current => current.id === next.id && current.revision > next.revision ? current : next);
+  }
+  useEffect(() => { accept(snapshot); }, [snapshot]);
+  useEffect(() => () => sendController.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!log.current) return;
+    if (pinned.current) log.current.scrollTop = log.current.scrollHeight;
+    else setNewMessages(true);
+  }, [latestMessageId, chat.id]);
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || sending) return;
+    const controller = new AbortController();
+    sendController.current = controller;
+    if (attempt.current?.text !== text) attempt.current = { text, requestId: crypto.randomUUID() };
+    setSending(true); setError('');
+    try {
+      const response = await gameRequest<{chat:GameChatSnapshot}>(`/${code}/chat`, 'POST', attempt.current, controller.signal);
+      pinned.current = true; setNewMessages(false); accept(response.chat); setDraft(''); attempt.current = null;
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Your message could not be sent. Try again.');
+    } finally {
+      if (!controller.signal.aborted) setSending(false);
+    }
+  }
+
+  return <section aria-label="In-game chat" className="rounded-[17px] border border-[#ddc9b0] bg-white/65 p-4 shadow-sm">
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 text-lg font-black text-[#15592a]"><MessageCircle size={20}/>Game chat</h2>
+      <span className="flex items-center gap-1.5 rounded-full bg-[#e8f4db] px-2.5 py-1 text-[10px] font-extrabold text-[#34672b]"><span className="size-1.5 rounded-full bg-green-600"/>Players only</span>
+    </div>
+    <div className="relative">
+      <div ref={log} role="log" aria-label="Game messages" aria-live="polite" aria-relevant="additions text"
+        onScroll={() => { const element = log.current; if (!element) return; pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40; if (pinned.current) setNewMessages(false); }}
+        className="h-52 space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-[#e9e0d2] bg-[#fffaf2]/80 p-3">
+        {!chat.messages.length && <div className="grid h-full place-content-center text-center text-sm text-[#74826e]"><MessageCircle className="mx-auto mb-2 text-[#a6b59c]" size={28}/><p className="font-bold">Say hello to your friends.</p><p className="mt-1 text-xs">Messages stay in this match.</p></div>}
+        {chat.messages.map(message => <div key={message.id} className={`flex flex-col ${message.uid === uid ? 'items-end' : 'items-start'}`}>
+          <p className="mb-1 flex items-center gap-2 text-[10px] text-[#77806c]"><span className="font-extrabold text-[#4b6a40]">{message.uid === uid ? 'You' : message.name}</span><time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time></p>
+          <p className={`max-w-[95%] rounded-xl px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap ${message.uid === uid ? 'rounded-tr-sm bg-[#176a30] text-white' : 'rounded-tl-sm border border-[#e1e6d8] bg-[#eff4e8] text-[#385230]'}`}>{message.text}</p>
+        </div>)}
+      </div>
+      {newMessages && <button type="button" onClick={() => { pinned.current = true; setNewMessages(false); if (log.current) log.current.scrollTop = log.current.scrollHeight; }} className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-green-800 px-3 py-1 text-xs font-bold whitespace-nowrap text-white shadow">New messages<ArrowDown size={13}/></button>}
+    </div>
+    <form onSubmit={send} className="mt-3">
+      <div className="flex items-end gap-2">
+        <label htmlFor="game-chat-message" className="sr-only">Message your game</label>
+        <textarea id="game-chat-message" value={draft} disabled={sending} maxLength={500} rows={2} placeholder="Message your game…"
+          onChange={event => { setDraft(event.target.value); setError(''); }}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+          className="min-w-0 flex-1 resize-none rounded-lg border border-[#c8cfc0] bg-white/90 px-3 py-2 text-sm text-[#304b34] placeholder:text-[#8a9382] disabled:opacity-60"/>
+        <button type="submit" disabled={sending || !draft.trim()} aria-label={sending ? 'Sending message' : 'Send message'} className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#197133] text-white hover:bg-green-800 disabled:opacity-40">{sending ? <LoaderCircle size={18} className="animate-spin"/> : <Send size={18}/>}</button>
+      </div>
+      <div className="mt-1 flex justify-between gap-2 text-[10px] text-[#7b8572]"><span>Enter to send · Shift + Enter for a new line</span><span>{draft.length}/500</span></div>
+      {error && <p role="alert" className="mt-2 text-xs font-semibold text-[#a33e2d]">{error}</p>}
+    </form>
+  </section>;
+}

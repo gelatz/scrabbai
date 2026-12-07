@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-server/
+.env
+.env.*
+!.env.example
+*.log
+.neon
+.vercel/
+outputs/
+public/*.xlsx
+public/assets/
+
+.vercel
+.env*
+!.env.example

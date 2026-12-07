@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Nunito', sans-serif;
+  --color-cream: #fcf8f1;
+  --color-forest: #075323;
+  --animate-tile-drop: tile-drop 420ms cubic-bezier(.2,.8,.25,1) both;
+  --animate-tile-smoke-left: tile-smoke-left 700ms ease-out both;
+  --animate-tile-smoke-right: tile-smoke-right 700ms ease-out both;
+  --animate-word-popup: word-popup 220ms ease-out both;
+  --animate-timer-warning: timer-warning 1s steps(1, end) infinite;
+
+  @keyframes timer-warning {
+    0%, 100% { color: #ff8585; }
+    50% { color: #ffffff; }
+  }
+
+  @keyframes tile-drop {
+    0% { opacity: 0; transform: translateY(-38px) rotate(-9deg) scale(1.12); }
+    58% { opacity: 1; transform: translateY(2px) rotate(2deg) scale(.94); }
+    80% { transform: translateY(-3px) rotate(-1deg) scale(1.02); }
+    100% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+  }
+  @keyframes tile-smoke-left {
+    0%, 25% { opacity: 0; transform: translate(0,0) scale(.3); }
+    40% { opacity: .65; }
+    100% { opacity: 0; transform: translate(-19px,-12px) scale(2.2); }
+  }
+  @keyframes tile-smoke-right {
+    0%, 25% { opacity: 0; transform: translate(0,0) scale(.3); }
+    40% { opacity: .55; }
+    100% { opacity: 0; transform: translate(19px,-9px) scale(2.5); }
+  }
+  @keyframes word-popup {
+    from { opacity: 0; transform: translateY(-8px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
+
+@layer base {
+  body { @apply m-0 min-w-80 bg-cream font-sans text-[#073d1c] antialiased; }
+  button, summary, select { @apply cursor-pointer; }
+  button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible { @apply outline-3 outline-offset-4 outline-green-700; }
+  button:disabled { @apply cursor-not-allowed; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { @apply scroll-auto! transition-none! animate-none!; }
+  }
+}

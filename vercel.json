@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "buildCommand": "npm run build:vercel",
+  "regions": ["sin1"],
+  "functions": {
+    "server.ts": {
+      "maxDuration": 60,
+      "includeFiles": "dist/index.html"
+    }
+  }
+}

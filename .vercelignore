@@ -1,0 +1,10 @@
+.git/
+.env
+.env.*
+.neon
+node_modules/
+dist/
+dist-server/
+outputs/
+public/*.xlsx
+public/assets/
