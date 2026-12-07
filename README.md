@@ -79,13 +79,14 @@ The board follows the latest supplied Scrabble reference: A–O columns, 1–15 
 
 Accepted moves refill the rack, update scores, and pass the turn. Word meanings appear only in a floating, dismissible popup that closes automatically after twelve seconds. The server extracts a short first meaning from the Neon definition, capped at 170 characters and 30 words; original dictionary definitions remain unchanged. Multiple words use previous/next controls instead of scrolling. Selecting a recent played word reopens the same compact popup without auto-dismissal. Entries without definitions show an explicit fallback.
 
-- **Shuffle** randomizes the rack without changing its tiles. Tiles hop in an arc from their previous slots to their new slots; Swap animates the same way.
-- **Swap** rotates the first rack tile to the end, as requested; it does not exchange tiles with the bag or end the turn.
+- **Shuffle** randomizes the rack without changing its tiles. Tiles hop in an arc from their previous slots to their new slots.
 - **Pass** advances to the next player. A timed-out turn passes automatically.
 
 An accepted **Play word** replays the drop-and-smoke landing for the submitted tiles. Invalid moves leave those tiles in place with red outlines until the placement is edited. The turn clock blinks red and white at ten seconds or less. Reduced-motion mode disables hopping/dropping and uses a steady red timer warning.
 
 On phones, the full 15-column board scales to the available width, including tile letters and point values. A compact turn/timer bar stays above it, with the seven-tile rack and move controls below. **Players & moves** and **Game chat** expand the additional panels when needed; desktop keeps its side panel. The setup preview uses a centered, evenly aligned PLAY illustration.
+
+Use the moon/sun button to switch between light and dark mode on login, registration, setup, gameplay, and admin pages. The choice is saved on the device and synchronized between tabs. Until a choice is saved, the app follows the system theme. A small startup script applies the theme before the page renders. Panels, inputs, tables, dialogs, chat, and board premium squares have dark palettes; letter tiles retain their contrasting cream colour. Theme selection does not change the account or game state.
 
 Two consecutive passes per player end the match. Emptying a rack when the bag is empty also ends it. Remaining rack points are deducted; a player who goes out receives the other players' remaining points. Leaving during play forfeits the seat and returns those tiles to the bag. With fewer than two players left, the remaining player wins. Any current member can select **End game** and confirm to close the room for everyone. The initiating player returns to `/play` immediately; other players return on their next sync, normally within two seconds. Closed or expired room links also return to game setup.
 

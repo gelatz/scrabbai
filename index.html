@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#064522" />
+    <script>
+      (() => {
+        let preference;
+        try { preference = localStorage.getItem('scrabbai.theme'); } catch {}
+        const dark = preference === 'dark' || (preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        if (dark) document.querySelector('meta[name="theme-color"]').content = '#0d1711';
+      })();
+    </script>
     <meta name="description" content="A little wordplay. A lot of good company. Log in to Scrabbai and play word games with friends." />
     <title>Scrabbai — Welcome back</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

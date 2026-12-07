@@ -1,9 +1,19 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --app-cream: #fcf8f1;
+  --app-forest: #075323;
+}
+:root.dark {
+  --app-cream: #0d1711;
+  --app-forest: #bce9bb;
+}
 
 @theme {
   --font-sans: 'Nunito', sans-serif;
-  --color-cream: #fcf8f1;
-  --color-forest: #075323;
+  --color-cream: var(--app-cream);
+  --color-forest: var(--app-forest);
   --animate-tile-drop: tile-drop 420ms cubic-bezier(.2,.8,.25,1) both;
   --animate-tile-smoke-left: tile-smoke-left 700ms ease-out both;
   --animate-tile-smoke-right: tile-smoke-right 700ms ease-out both;
@@ -38,7 +48,7 @@
 }
 
 @layer base {
-  body { @apply m-0 min-w-80 bg-cream font-sans text-[#073d1c] antialiased; }
+  body { @apply m-0 min-w-80 bg-cream font-sans text-[#073d1c] antialiased dark:text-[#e2eee1]; }
   button, summary, select { @apply cursor-pointer; }
   button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible { @apply outline-3 outline-offset-4 outline-green-700; }
   button:disabled { @apply cursor-not-allowed; }

@@ -13,7 +13,7 @@ function AppRoutes() {
   const { user, loading, error, retry } = useAuth();
   const home = user && isAdminRole(user.role) ? '/admin/users' : '/play';
   if (loading) return <main className="grid min-h-svh place-items-center" aria-label="Loading your session"><LoaderCircle className="animate-spin" size={36} /></main>;
-  if (error) return <main className="grid min-h-svh place-items-center p-6"><div className="max-w-sm text-center"><h1 className="text-2xl font-black">Let’s reconnect.</h1><p className="my-4 text-stone-600">We couldn’t reach your account. Check your connection, then try again.</p><button type="button" onClick={retry} className={primaryButton}>Try again</button></div></main>;
+  if (error) return <main className="grid min-h-svh place-items-center p-6"><div className="max-w-sm text-center"><h1 className="text-2xl font-black">Let’s reconnect.</h1><p className="my-4 text-stone-600 dark:text-stone-400">We couldn’t reach your account. Check your connection, then try again.</p><button type="button" onClick={retry} className={primaryButton}>Try again</button></div></main>;
   return <Routes>
     <Route path="/login" element={user ? <Navigate to={home} replace /> : <LoginPage key="login" />} />
     <Route path="/register" element={user ? <Navigate to={home} replace /> : <LoginPage key="register" registering />} />
