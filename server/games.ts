@@ -259,6 +259,39 @@ export function createGamesRouter() {
     await chats.clear(roomId);
     res.json({ message: 'Game ended. Return to game setup.' });
   });
+  router.post('/:code/rematch',requireSameOrigin,writes,async(req,res)=>{
+    const code=normalizeCode(req.params.code);const user=res.locals.gameUser as AuthUser;
+    const result=await transaction(user.uid,async client=>{
+      const previous=await roomForUpdate(client,code);
+      const members=await lobby(client,previous);
+      if(!members.players.some(player=>player.uid===user.uid))throw new RoomError(403,'Only players from this room can join its rematch.');
+      const state=await syncMatch(client,previous,members.players);
+      if(state.phase!=='finished')throw new RoomError(409,'Finish this match before playing again.');
+      let room:RoomRow|undefined;
+      if(state.rematchCode){
+        const existing=await client.query<RoomRow>("SELECT r.* FROM public.game_rooms r JOIN public.userinfo u ON u.\"UID\"=r.host_uid WHERE r.code=$1 AND r.state='lobby' AND r.expires_at>now() AND u.status='active' AND u.deleted_at IS NULL FOR UPDATE OF r",[state.rematchCode]);
+        room=existing.rows[0];
+      }
+      if(!room){
+        // The old room lock makes concurrent Play again clicks share one lobby.
+        for(let attempt=0;attempt<10&&!room;attempt++){
+          const inserted=await client.query<RoomRow>("INSERT INTO public.game_rooms(code,host_uid,state,language,max_players,turn_seconds,private_game,expires_at) VALUES($1,$2,'lobby',$3,$4,$5,$6,now()+interval '24 hours') ON CONFLICT(code) DO NOTHING RETURNING *",[generateGameCode(),user.uid,previous.language,previous.max_players,previous.turn_seconds,previous.private_game]);
+          room=inserted.rows[0];
+        }
+        if(!room)throw new RoomError(503,'Could not create a rematch. Try again.');
+        state.rematchCode=room.code;state.version++;await saveMatch(client,previous,state);
+      }
+      const joined=await lobby(client,room);
+      if(!joined.players.some(player=>player.uid===user.uid)){
+        if(room.game_state&&room.game_state.phase!=='waiting')throw new RoomError(409,'The rematch has already started. Open game setup to create another room.');
+        if(joined.players.length>=room.max_players)throw new RoomError(409,'The rematch lobby is full.');
+        await client.query('INSERT INTO public.game_room_members(room_id,user_uid) VALUES($1,$2) ON CONFLICT(room_id,user_uid) DO UPDATE SET left_at=NULL,joined_at=now()',[room.id,user.uid]);
+      }
+      const players=await lobby(client,room);await syncMatch(client,room,players.players);
+      return playerLobby(client,room,user.uid);
+    });
+    res.json({lobby:result});
+  });
   router.post('/:code/leave', requireSameOrigin, async (req, res) => {
     const code = normalizeCode(req.params.code); const user = res.locals.gameUser as AuthUser;
     const endedRoomId = await transaction(user.uid, async client => {

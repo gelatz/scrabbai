@@ -83,6 +83,9 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     code=(await (await request('/api/games/prepare')).json()).code;
     const settings={language:'English',players:4,timer:0,privateGame:true};assert.equal((await request('/api/games',0,{code,settings})).status,200);assert.equal((await request('/api/games/join',1,{code})).status,200);
     let lobby=await sync();assert.equal(lobby.match.rack.length,7);assert.equal(lobby.match.bagRemaining,86);assert(!('racks' in lobby.match));assert(!('bag' in lobby.match));assert.equal(lobby.match.phase,'waiting');
+    const assignedColors={...lobby.match.colors};assert.equal(new Set(Object.values(assignedColors)).size,2);
+    assert.deepEqual((await sync(1)).match.colors,assignedColors,'All players receive the same color assignment.');
+    assert.equal((await request(`/api/games/${code}/rematch`)).status,409,'An unfinished room cannot be replayed.');
     assert.equal(lobby.chat,undefined,'Waiting rooms have no chat.');
     assert.equal((await request(`/api/games/${code}/chat`,0,{text:'Too soon',requestId:randomUUID()})).status,409);
     const guest=await sync(1);assert(guest.match.rack.every((tile:LetterTile)=>!lobby.match.rack.some((other:LetterTile)=>other.id===tile.id)));
@@ -149,6 +152,7 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     const snapshot=await sync();const requestId=randomUUID();const payload={kind:'play',version:snapshot.match.version,requestId,placements,score:99999};
     const played=await request(`/api/games/${code}/actions`,0,payload);assert.equal(played.status,200);lobby=(await played.json()).lobby;
     assert.equal(lobby.match.scores[ids[0]],10);assert.equal(lobby.match.currentUid,ids[1]);assert.equal(lobby.match.board.filter(Boolean).length,3);assert.equal(lobby.match.rack.length,7);assert.equal(lobby.match.bagRemaining,83);assert.equal(lobby.match.moves[0].words[0].word,'CAT');assert.equal(lobby.match.moves[0].words[0].definition,summarizeDefinition(definition));
+    assert.deepEqual(lobby.match.colors,assignedColors);assert(lobby.match.board.filter(Boolean).every((tile:{uid:number})=>tile.uid===ids[0]));
     const repeat=await request(`/api/games/${code}/actions`,0,payload);assert.equal(repeat.status,200);assert.equal((await repeat.json()).lobby.match.scores[ids[0]],10);
     const forged=await perform('play',1,{placements:[{tileId:owned.find(tile=>tile.letter==='E')!.id,row:6,col:7}]});assert.equal(forged.status,400);
     assert.equal((await perform('pass',1)).status,200);lobby=await sync();assert.equal(lobby.match.currentUid,ids[0]);
@@ -161,6 +165,15 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     lobby=await sync();assert.equal(lobby.match.phase,'finished');assert.equal(lobby.match.moves[0].kind,'timeout');assert.equal((await perform('pass')).status,409);
     assert.equal(lobby.chat,undefined);assert.equal((await request(`/api/games/${code}/chat`,0,{text:'After the match',requestId:randomUUID()})).status,409);
     const complete=await pool.query<{game_state:StoredMatch}>('SELECT game_state FROM public.game_rooms WHERE code=$1',[code]);const final=complete.rows[0].game_state;assert.equal(final.board.filter(Boolean).length+final.bag.length+Object.values(final.racks).reduce((sum,rack)=>sum+rack.length,0),100);
+    assert.equal((await request(`/api/games/${code}/rematch`,2)).status,403,'Outsiders cannot create a rematch from another room.');
+    assert.equal((await fetch(`${base}/api/games/${code}/rematch`,{method:'POST',headers:{Cookie:cookies[0]}})).status,403);
+    const rematches=await Promise.all([request(`/api/games/${code}/rematch`,0),request(`/api/games/${code}/rematch`,1)]);
+    assert(rematches.every(response=>response.status===200));const rematchRooms=await Promise.all(rematches.map(async response=>(await response.json()).lobby));
+    assert.equal(rematchRooms[0].code,rematchRooms[1].code,'Concurrent Play again clicks must share one fresh lobby.');
+    const retriedRematch=await request(`/api/games/${code}/rematch`,0);assert.equal(retriedRematch.status,200);const rematch=(await retriedRematch.json()).lobby;
+    assert.equal(rematch.code,rematchRooms[0].code);assert.deepEqual(rematch.settings,lobby.settings);assert.equal(rematch.players.length,2);assert.equal(rematch.match.phase,'waiting');assert.equal(rematch.match.board.filter(Boolean).length,0);assert.equal(rematch.match.bagRemaining,86);
+    assert(Object.values(rematch.match.scores).every(score=>score===0));assert.equal(new Set(Object.values(rematch.match.colors)).size,2);
+    const original=await sync();assert.equal(original.match.rematchCode,rematch.code);assert.deepEqual(original.match.board,final.board);assert.deepEqual(original.match.scores,final.scores);assert.deepEqual(original.match.colors,final.colors);assert.deepEqual(original.match.winners,final.winners);
     // A member can end a live room for everyone, independently of whose turn it is.
     code=(await (await request('/api/games/prepare')).json()).code;
     assert.equal((await request('/api/games',0,{code,settings})).status,200);

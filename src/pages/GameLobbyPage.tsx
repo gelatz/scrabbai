@@ -19,6 +19,9 @@ import { moveRackTile, orderedRack } from '../rack-order';
 import { reconcileDraft } from '../../shared/draft';
 import TurnNotice from '../components/TurnNotice';
 import PassTurnButton from '../components/PassTurnButton';
+import MatchResultsDialog from '../components/MatchResultsDialog';
+import { finalStandings } from '../../shared/results';
+import { playerColorInk } from '../../shared/player-colors';
 
 export default function GameLobbyPage({user}:{user:AuthUser}) {
   const {code=''}=useParams();const navigate=useNavigate();const {setUser}=useAuth();
@@ -28,6 +31,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   const [dialog,setDialog]=useState<'help'|'account'|null>(null);const [placements,setPlacements]=useState<Placement[]>([]);const [selected,setSelected]=useState<string|null>(null);
   const [invalidTileIds,setInvalidTileIds]=useState<string[]>([]);
   const [rackOrder,setRackOrder]=useState<string[]>([]);
+  const [resultsDismissed,setResultsDismissed]=useState(false);const [rematchError,setRematchError]=useState('');
   const [blank,setBlank]=useState<{tileId:string;row:number;col:number}|null>(null);
   const [wordPopup,setWordPopup]=useState<{move:MatchMove;automatic:boolean}|null>(null);
   const dismissWordPopup=useCallback(()=>setWordPopup(null),[]);
@@ -35,6 +39,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   const match=lobby?.match;const ownTurn=match?.phase==='playing'&&match.currentUid===user.uid;const host=lobby?.hostUid===user.uid;
   const canDraft=match?.phase==='playing'&&!busy;
   const personalRack=orderedRack(match?.rack??[],rackOrder);
+  const ownColor=match?.colors[user.uid];
   useEffect(()=>setRackOrder([]),[code]);
   const accept=useCallback((next:GameLobby)=>{if(next.match&&next.match.version<acceptedVersion.current)return;acceptedVersion.current=next.match?.version??-1;if(next.match)offset.current=Date.parse(next.match.serverNow)-Date.now();setLobby(next);},[]);
   const {preview,checking,failed}=useMovePreview(code,match?.version,placements,Boolean(canDraft),accept);
@@ -55,6 +60,14 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   },[match?.board,match?.rack,match?.phase]);
   useEffect(()=>{setInvalidTileIds([]);},[placements]);
   useEffect(()=>{const played=match?.moves.find(move=>move.kind==='play');if(played&&played.id!==seenWord.current){seenWord.current=played.id;if(Date.parse(match!.serverNow)-Date.parse(played.at)<60000)setWordPopup({move:played,automatic:true});}},[match?.moves]);
+  useEffect(()=>{setResultsDismissed(false);setRematchError('');},[code]);
+  useEffect(()=>{if(match?.phase==='finished'){setWordPopup(null);setDialog(null);setBlank(null);setConfirmClose(false);}},[match?.phase]);
+  async function playAgain(){
+    if(busy)return;setBusy('rematch');setRematchError('');
+    try{const response=await gameRequest<{lobby:GameLobby}>(`/${code}/rematch`,'POST',{});navigate(`/play/lobby/${response.lobby.code}`);}
+    catch(cause){setRematchError(cause instanceof Error?cause.message:'Could not open a rematch. Please try again.');}
+    finally{setBusy('');}
+  }
   async function action(kind:string) {
     if(!match||busy)return;setBusy(kind);setError('');
     try{const response=await gameRequest<{lobby:GameLobby}>(`/${code}/actions`,'POST',{kind,version:match.version,requestId:crypto.randomUUID(),...(kind==='play'?{placements}:{})});accept(response.lobby);if(kind==='shuffle')setRackOrder([]);if(['play','pass','start'].includes(kind)){setPlacements([]);setSelected(null);}}
@@ -91,7 +104,6 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
   const urgent=match?.phase==='playing'&&remaining!==null&&remaining<=10;
   const time=remaining===null?'No timer':`${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
   const nextUid=match?.currentUid&&match.order.length?match.order[(match.order.indexOf(match.currentUid)+1)%match.order.length]:null;
-  const colors=['bg-[#338b26]','bg-[#ad78c4]','bg-[#d4a335]','bg-[#319bbb]'];
   const turnLabel=match?.phase==='waiting'?'Waiting for players':match?.phase==='finished'?'Match finished':ownTurn?'Your turn':`${currentPlayer?.name.split(' ')[0]||'Player'}'s turn`;
   const winnerLabel=match?.winners.includes(user.uid)?match.winners.length>1?'You tied for first!':'You won!':`Winner${(match?.winners.length??0)>1?'s':''}: ${match?.winners.map(uid=>lobby?.players.find(player=>player.uid===uid)?.name||'Player').join(', ')}`;
   const timerWarning=urgent?'animate-timer-warning text-[#ff8585] motion-reduce:animate-none motion-reduce:text-[#ff8585]':'';
@@ -107,7 +119,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
         <button type="button" aria-label={alerts.enabled?'Mute turn sound and vibration':'Enable turn sound and vibration'} aria-pressed={alerts.enabled} title={alerts.enabled?'Turn alerts on':'Turn alerts muted'} onClick={alerts.toggle} className="grid size-7 place-items-center text-[#56686a] dark:text-[#aab8aa] sm:size-8">{alerts.enabled?<Volume2 className="size-4 sm:size-[19px]"/>:<VolumeX className="size-4 sm:size-[19px]"/>}</button>
         <button type="button" aria-label="Game settings and help" onClick={()=>setDialog('help')} className="grid size-8 place-items-center text-[#56686a] dark:text-[#aab8aa]"><Settings2 className="size-[18px] sm:size-[23px]"/></button>
         <span className="hidden h-7 w-px bg-stone-300 sm:inline"/>
-        <button type="button" aria-label="Your account" onClick={()=>setDialog('account')} className="flex items-center gap-3 text-sm font-extrabold text-[#455b4b] dark:text-[#bce9bb]"><span className="grid size-7 place-items-center rounded-full bg-[#298b20] text-base text-white sm:size-9 sm:text-xl">{(user.firstName||user.username).charAt(0).toUpperCase()}</span><span className="hidden sm:inline">You</span></button>
+        <button type="button" aria-label="Your account" onClick={()=>setDialog('account')} className="flex items-center gap-3 text-sm font-extrabold text-[#455b4b] dark:text-[#bce9bb]"><span style={ownColor?{backgroundColor:ownColor,color:playerColorInk(ownColor)}:undefined} className="grid size-7 place-items-center rounded-full bg-[#298b20] text-base text-white sm:size-9 sm:text-xl">{(user.firstName||user.username).charAt(0).toUpperCase()}</span><span className="hidden sm:inline">You</span></button>
       </div>
     </header>
     <main className="mx-auto max-w-[1040px] px-2 pt-3 pb-5 sm:px-6 sm:pt-5 sm:pb-10">
@@ -128,13 +140,13 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
         <div className="grid min-w-0 items-start gap-2.5 sm:gap-5 lg:grid-cols-[1.53fr_1fr]">
           <div className="min-w-0">
             <section aria-label="Game board and your tiles" className="min-w-0 rounded-xl border border-[#ddc9b0] dark:border-[#3b5143] bg-white/50 dark:bg-[#17251d] px-2 pt-2 pb-2.5 shadow-[0_2px_4px_#77532d10] sm:rounded-[17px] sm:px-5 sm:pt-3 sm:pb-4">
-              <MatchBoard board={match.board} placements={placements} rack={match.rack} canPlace={Boolean(canDraft)} invalidTileIds={outlinedTileIds} validTileIds={preview?.valid?placements.map(tile=>tile.tileId):[]} onPlace={place} onRecall={returnTile}/>
+              <MatchBoard board={match.board} placements={placements} rack={match.rack} canPlace={Boolean(canDraft)} invalidTileIds={outlinedTileIds} validTileIds={preview?.valid?placements.map(tile=>tile.tileId):[]} playerColors={match.colors} playerNames={match.names} onPlace={place} onRecall={returnTile}/>
               <div className="my-2 flex flex-wrap justify-center gap-x-2 gap-y-1 text-[8px] font-semibold text-[#49616b] dark:text-[#e0e9df] sm:mt-3 sm:mb-4 sm:gap-x-5 sm:gap-y-2 sm:text-[11px]">
                 {[['TW','Triple word','3× word'],['DW','Double word','2× word'],['TL','Triple letter','3× letter'],['DL','Double letter','2× letter']].map(([bonus,label,short])=><span key={bonus} title={label} className="flex items-center gap-1 sm:gap-1.5"><span className={`rounded px-1 py-0.5 text-[7px] font-black text-[#173c35] dark:text-[#bce9bb] sm:px-1.5 sm:text-[10px] ${premiumColors[bonus as keyof typeof premiumColors]}`}>{bonus}</span><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></span>)}
               </div>
-              <TurnNotice phase={match.phase} ownTurn={ownTurn} playerName={currentPlayer?.name.split(' ')[0]||'Player'}/>
+              <TurnNotice phase={match.phase} ownTurn={ownTurn} playerName={currentPlayer?.name.split(' ')[0]||'Player'} onResults={()=>setResultsDismissed(false)}/>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-t border-[#e3d9c8] dark:border-[#3b5143] py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:py-3">
-                <h2 className="text-[11px] font-black text-[#105727] dark:text-[#bce9bb] sm:text-sm">Your tiles<span className="ml-1.5 text-[8px] font-semibold text-[#607986] dark:text-[#aab8aa] sm:text-[10px]">Drag to arrange</span></h2>
+                <h2 className="text-[11px] font-black text-[#105727] dark:text-[#bce9bb] sm:text-sm">Your tiles{ownColor&&<span role="img" aria-label={`Your played tile color: ${ownColor}`} title="Your played tile color" style={{backgroundColor:ownColor}} className="ml-1.5 inline-block size-2.5 rounded-full border border-black/20 align-middle"/>}<span className="ml-1.5 text-[8px] font-semibold text-[#607986] dark:text-[#aab8aa] sm:text-[10px]">Drag to arrange</span></h2>
                 <LetterRack className="col-span-2 row-start-2 justify-center sm:justify-start" tiles={personalRack.filter(tile=>!placements.some(placement=>placement.tileId===tile.id))} selected={selected} disabled={Boolean(busy)||match.phase==='finished'} onSelect={id=>{if(canDraft)setSelected(id);}} onPlace={place} onReturn={returnTile}/>
                 <div className="col-start-2 row-start-1 flex gap-1.5 sm:gap-2">
                   <button type="button" disabled={Boolean(busy)||placements.length>0||match.phase==='finished'} onClick={()=>action('shuffle')} className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#b8c6c7] dark:border-[#3b5143] bg-white/80 dark:bg-[#17251d] px-2 text-[10px] font-extrabold text-[#354a51] dark:text-[#e0e9df] hover:bg-green-50 hover:dark:bg-[#233b29] disabled:opacity-40 sm:min-h-8 sm:gap-1.5 sm:px-2.5 sm:text-sm"><Shuffle className="size-3 sm:size-3.5"/>Shuffle</button>
@@ -160,7 +172,11 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
               {match.phase==='waiting'&&<div className="mt-3 sm:mt-4">{host?<><button type="button" disabled={lobby.players.length<2||Boolean(busy)} onClick={()=>action('start')} className="min-h-9 w-full rounded-lg bg-[#fff7d9] dark:bg-[#233b29] px-4 text-sm font-black text-[#155c26] dark:text-[#bce9bb] disabled:opacity-50 sm:min-h-10 sm:text-base">{busy==='start'?'Starting…':'Start match'}</button><p className="mt-2 text-[11px] sm:text-xs">Start with at least two players. Wait for your friends before starting; joining closes once play begins.</p></>:<p className="rounded-lg bg-white/10 dark:bg-[#17251d] p-3 text-xs font-semibold sm:text-sm">Waiting for the host to start. Share the code to invite your friends.</p>}</div>}
               {match.phase==='finished'&&<p className="mt-3 rounded-lg bg-[#fff7d9] dark:bg-[#233b29] p-3 text-sm font-black text-green-900 dark:text-green-200">{winnerLabel}</p>}
               <h3 className="mt-4 mb-2 text-sm font-black sm:mt-5 sm:text-base">Players</h3>
-              <ol className="space-y-0.5">{lobby.players.map((player,index)=><li key={player.uid} className={`flex items-center gap-2 border-b border-[#75a783] dark:border-[#3b5143] px-2 py-1.5 text-xs font-bold sm:gap-3 sm:text-sm ${match.currentUid===player.uid?'rounded-lg border-0 bg-[#fff7d9] dark:bg-[#233b29] text-[#145428] dark:text-[#bce9bb]':''}`}><span className={`grid size-6 shrink-0 place-items-center rounded-full text-sm font-extrabold text-white sm:size-7 sm:text-lg ${colors[index%colors.length]}`}>{player.name.charAt(0).toUpperCase()}</span><span className="min-w-0 flex-1 truncate" title={player.name}>{player.uid===user.uid?'You':player.name.split(' ')[0]}</span><span className="whitespace-nowrap font-black">{match.scores[player.uid]??0} pts</span>{match.currentUid===player.uid?<span className="rounded-lg bg-[#d6eab3] dark:bg-[#233b29] px-2 py-1 text-[10px] font-black">{ownTurn?'Your turn':'Playing'}</span>:nextUid===player.uid&&match.phase==='playing'?<span className="rounded-lg bg-white/25 dark:bg-[#17251d] px-2 py-1 text-[10px] font-black">Up next</span>:null}</li>)}</ol>
+              <ol className="space-y-0.5">{lobby.players.map(player=><li key={player.uid} className={`flex items-center gap-2 border-b border-[#75a783] dark:border-[#3b5143] px-2 py-1.5 text-xs font-bold sm:gap-3 sm:text-sm ${match.currentUid===player.uid?'rounded-lg border-0 bg-[#fff7d9] dark:bg-[#233b29] text-[#145428] dark:text-[#bce9bb]':''}`}>
+                <span style={match.colors[player.uid]?{backgroundColor:match.colors[player.uid],color:playerColorInk(match.colors[player.uid])}:undefined} className="grid size-6 shrink-0 place-items-center rounded-full bg-green-700 text-sm font-extrabold text-white sm:size-7 sm:text-lg">{player.name.charAt(0).toUpperCase()}</span>
+                <span className="min-w-0 flex-1 truncate" title={player.name}>{player.uid===user.uid?'You':player.name.split(' ')[0]}</span><span className="whitespace-nowrap font-black">{match.scores[player.uid]??0} pts</span>
+                {match.currentUid===player.uid?<span className="rounded-lg bg-[#d6eab3] dark:bg-[#233b29] px-2 py-1 text-[10px] font-black">{ownTurn?'Your turn':'Playing'}</span>:nextUid===player.uid&&match.phase==='playing'?<span className="rounded-lg bg-white/25 dark:bg-[#17251d] px-2 py-1 text-[10px] font-black">Up next</span>:null}
+              </li>)}</ol>
               <div className="mt-4 flex items-center gap-3 border-y border-[#c6dac6] dark:border-[#3b5143] py-3 sm:mt-5 sm:gap-5 sm:py-4"><LockKeyhole className="size-6 sm:size-8" strokeWidth={1.6}/><div><p className="text-base font-black sm:text-xl">{match.bagRemaining} tiles left</p><p className="text-xs sm:text-sm">In the bag</p></div></div>
               <h3 className="mt-3 text-sm font-black sm:text-base">Recent moves</h3>
               <ul className="mt-1 space-y-0.5">{match.moves.slice(0,4).map(move=><li key={move.id} className="flex items-start justify-between gap-3 border-b border-[#75a783] dark:border-[#3b5143] py-1.5 text-xs font-semibold sm:text-sm"><span className="min-w-0 break-words">{move.uid===user.uid?'You':move.name.split(' ')[0]} {move.kind==='play'?<>played <button type="button" onClick={()=>setWordPopup({move,automatic:false})} className="font-black underline decoration-white/40 underline-offset-2">{move.words.map(word=>word.word).join(', ')}</button></>:move.kind==='pass'?'passed':move.kind==='timeout'?'ran out of time':move.kind==='start'?'started the match':'left the match'}</span>{move.kind==='play'&&<span className="shrink-0">+{move.points} pts</span>}</li>)}</ul>
@@ -173,6 +189,7 @@ export default function GameLobbyPage({user}:{user:AuthUser}) {
         <span role="status" className="sr-only">{urgent?'Ten seconds or less remain in this turn.':''}</span>
       </>}
     </main>
+    {match?.phase==='finished'&&!resultsDismissed&&<MatchResultsDialog standings={finalStandings(match)} uid={user.uid} busy={Boolean(busy)} error={rematchError} onPlayAgain={playAgain} onHome={()=>navigate('/play')} onViewBoard={()=>setResultsDismissed(true)}/>}
     {wordPopup&&<WordMeaningPopup key={wordPopup.move.id} move={wordPopup.move} automatic={wordPopup.automatic} onClose={dismissWordPopup}/>}
     {blank&&<Modal title="Choose your blank tile’s letter" onClose={()=>setBlank(null)}><div className="grid grid-cols-7 gap-2">{[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',...(lobby?.settings.language==='Filipino'?['Ñ']:[])].map(letter=><button type="button" key={letter} onClick={()=>{setPlacements(previous=>[...previous,{...blank,letter}]);setBlank(null);setSelected(null);}} className="grid size-9 place-items-center rounded border border-[#d6bf7c] dark:border-[#3b5143] bg-[#fff4ca] dark:bg-[#49212c] text-lg font-black text-forest">{letter}</button>)}</div><p className="mt-4 text-sm">Blank tiles are worth zero points.</p></Modal>}
     {dialog&&<Modal title={dialog==='account'?'Your account':'How to play'} onClose={()=>setDialog(null)}>{dialog==='account'?<><p className="font-bold text-forest">{user.firstName} {user.lastName}</p><p className="text-sm">@{user.username}</p><button type="button" onClick={()=>{setDialog(null);host?setConfirmClose(true):leave();}} className="mt-5 inline-flex items-center gap-2 rounded-lg border border-stone-300 dark:border-[#3b5143] px-4 py-2 font-bold"><LogOut size={18}/>{host?'End game':'Leave game'}</button></>:<div className="space-y-3 text-sm"><p>Select a rack tile, then an empty square, or drag it onto the board. Before playing, drag any pending tile to another empty square or back to your rack. You can also tap a pending tile to return it.</p><p>The first word covers the center. Later words connect to existing tiles in one row or column. Every formed word must be active in the {lobby?.settings.language||'selected'} dictionary. Red outlines appear automatically when a formed word is missing from that dictionary.</p><p>A chime and vibration announce your turn where supported. Interact with the page to enable audio. Use the speaker button to mute or enable alerts.</p><p>Shuffle randomizes your rack. Pass advances the turn. Two consecutive passes per player end the match.</p><p>DL / TL multiply letters. DW / TW multiply words. Using all seven tiles adds 50 points.</p></div>}</Modal>}

@@ -1,3 +1,4 @@
+import type { PlayerColor } from './player-colors.js';
 export interface LetterTile { id: string; letter: string; value: number; }
 export interface BoardTile extends LetterTile { blank: boolean; uid: number; }
 export interface Placement { tileId: string; row: number; col: number; letter?: string; }
@@ -9,11 +10,13 @@ export interface StoredMatch {
   bag: LetterTile[]; racks: Record<string, LetterTile[]>; scores: Record<string, number>; names: Record<string, string>;
   order: number[]; currentUid: number | null; turnStartedAt: string | null; consecutivePasses: number;
   moves: MatchMove[]; processed: string[]; winners: number[];
+  colors: Record<string,PlayerColor>; participants: number[]; rematchCode?: string;
 }
 export interface MatchView {
   version: number; phase: StoredMatch['phase']; board: StoredMatch['board']; rack: LetterTile[];
   bagRemaining: number; scores: Record<string, number>; order: number[]; currentUid: number | null;
   turnStartedAt: string | null; moves: MatchMove[]; winners: number[]; serverNow: string;
+  colors: Record<string,PlayerColor>; names: Record<string,string>; participants: number[]; rematchCode?: string;
 }
 export type Bonus = 'TW' | 'DW' | 'TL' | 'DL' | '';
 const positions: Record<Exclude<Bonus, ''>, [number, number][]> = {
