@@ -16,6 +16,10 @@ test('Lobby colors are unique, stable through syncs/rejoins and serialized for e
   const assigned={...state.colors};const version=state.version;
   reconcilePlayers(state,players,2000);assert.deepEqual(state.colors,assigned);assert.equal(state.version,version);
   const restored=JSON.parse(JSON.stringify(state));reconcilePlayers(restored,players,3000);assert.deepEqual(restored.colors,assigned);
+  const historical=JSON.parse(JSON.stringify(state));historical.colors={1:'#d3c330',2:'#854ebf',3:'#3eb0b4',4:'#cc4390'};
+  reconcilePlayers(historical,players,3000);assert.deepEqual(historical.colors,{1:'#ffea24',2:'#9734ff',3:'#30f8ff',4:'#ff3aa9'},'Existing players keep their color family when the brighter palette is applied.');
+  const upgradedVersion=historical.version;reconcilePlayers(historical,players,3001);assert.equal(historical.version,upgradedVersion,'Palette upgrades happen once.');
+  historical.colors[4]='#ffea24';reconcilePlayers(historical,players,3002);assert.equal(new Set(Object.values(historical.colors)).size,4,'Mixed palette updates cannot leave two players with the same color.');
   for(const player of players)assert.deepEqual(publicMatch(restored,player.uid,3000).colors,assigned);
   reconcilePlayers(state,players.slice(0,3),4000);assert(!state.colors[4]);
   reconcilePlayers(state,[...players.slice(0,3),{uid:5,name:'New seat'}],5000);
@@ -32,7 +36,7 @@ test('Legacy rooms get persistent colors; played letters keep their owner when a
   const markup=renderToStaticMarkup(<MatchBoard board={legacy.board} rack={[]} placements={[]} canPlace={false} invalidTileIds={[]} validTileIds={[]} playerColors={legacy.colors} playerNames={legacy.names} onPlace={()=>{}} onRecall={()=>{}}/>);
   assert.equal(markup.split(`data-player-color="${legacy.colors[1]}"`).length-1,3);
   assert.equal(markup.split(`data-player-color="${legacy.colors[2]}"`).length-1,1);
-  assert(markup.includes(`border-color:${legacy.colors[1]}`));assert(!markup.includes('background-color:'),'Player ownership colors outline the cream tiles rather than filling them.');
+  assert(markup.includes(`border-color:${legacy.colors[1]}`));assert(markup.includes('border-width:3px'));assert(!markup.includes('background-color:'),'Player ownership colors outline the cream tiles rather than filling them.');
   assert(markup.includes('played by Player 1'));assert(markup.includes('played by Player 2'));
   assert.deepEqual(state.board.slice(111,115).map(tile=>tile?.uid),[1,1,1,2]);
   assert.deepEqual(playerColors.map(playerColorInk),['#000000','#ffffff','#000000','#000000']);

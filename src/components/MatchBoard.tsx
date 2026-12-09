@@ -5,7 +5,7 @@ import type { PlayerColor } from '../../shared/player-colors';
 
 export const premiumColors = { TW:'bg-[#f5abc4] dark:bg-[#79344e]', DW:'bg-[#fae2b9] dark:bg-[#725329]', TL:'bg-[#acdcf4] dark:bg-[#254e68]', DL:'bg-[#baf0d0] dark:bg-[#27553f]', '':'bg-[#e6f0d3] dark:bg-[#253b2c]' };
 export function TileFace({tile,small=false,invalid=false,valid=false,color}:{tile:Pick<LetterTile,'letter'|'value'>;small?:boolean;invalid?:boolean;valid?:boolean;color?:PlayerColor}) {
-  return <span data-player-color={color} style={color&&!invalid&&!valid?{borderColor:color,borderWidth:2}:undefined}
+  return <span data-player-color={color} style={color&&!invalid&&!valid?{borderColor:color,borderWidth:3,boxShadow:`0 0 3px ${color}80, inset 0 1px 1px #ffffff70`}:undefined}
     className={`relative grid h-full w-full place-items-center rounded-[3px] border ${invalid?'border-[#d52d38] ring-2 ring-[#d52d38]':valid?'border-[#279138] ring-2 ring-[#279138]':'border-[#d6bf7c]'} bg-linear-to-br from-[#fffce7] to-[#fff0bd] text-[#124b20] font-black shadow-[inset_0_1px_1px_#ffffff70,0_2px_1px_#00000030] ${small?'text-[clamp(9px,3.8cqw,21px)]':'text-xl sm:text-2xl'}`}>
     <span className={small?'-translate-y-px':'-translate-y-0.5'}>{tile.letter==='?'?'':tile.letter}</span>
     <small className={`absolute right-[7%] bottom-[6%] leading-none font-black ${small?'text-[clamp(4px,1.25cqw,7px)]':'text-[7px] sm:text-[9px]'}`}>{tile.value}</small>

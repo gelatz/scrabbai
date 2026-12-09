@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { summarizeDefinition } from '../shared/definitions.js';
-import { playerColors } from '../shared/player-colors.js';
+import { playerColors,normalizePlayerColor } from '../shared/player-colors.js';
 import type { LetterTile, MatchView, StoredMatch, MatchMove, PlayedWord, MovePlan } from '../shared/match.js';
 
 const distribution: [string,number,number][] = [['A',9,1],['B',2,3],['C',2,3],['D',4,2],['E',12,1],['F',2,4],['G',3,2],['H',2,4],['I',9,1],['J',1,8],['K',1,5],['L',4,1],['M',2,3],['N',6,1],['O',8,1],['P',2,3],['Q',1,10],['R',6,1],['S',4,1],['T',6,1],['U',4,1],['V',2,4],['W',2,4],['X',1,8],['Y',2,4],['Z',1,10],['?',2,0]];
@@ -36,6 +36,13 @@ export function reconcilePlayers(state: StoredMatch, players: {uid:number;name:s
   // Upgrade existing room JSON lazily. Colors are shared server state, never
   // chosen independently by browsers, and departed players keep tile ownership.
   state.colors??={};
+  const upgradedColors=new Set<string>();
+  for(const [uid,previous] of Object.entries(state.colors)){
+    const color=normalizePlayerColor(previous);
+    if(!color||upgradedColors.has(color)){delete state.colors[uid];state.version++;continue;}
+    upgradedColors.add(color);
+    if(color!==previous){state.colors[uid]=color;state.version++;}
+  }
   state.participants??=state.phase==='waiting'?[]:[...new Set([...state.order,...state.board.flatMap(tile=>tile?[tile.uid]:[]),...state.moves.map(move=>move.uid)])];
   const assigned=new Set(Object.values(state.colors));
   for(const uid of new Set([...state.participants,...state.order,...state.board.flatMap(tile=>tile?[tile.uid]:[])])){
