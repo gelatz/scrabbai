@@ -50,8 +50,10 @@ export function syncClock(state: StoredMatch, seconds: number, now: number) {
   if (!seconds) return;
   while (state.phase==='playing' && state.turnStartedAt && Date.parse(state.turnStartedAt)+seconds*1000<=now) passTurn(state,Date.parse(state.turnStartedAt)+seconds*1000,true);
 }
-export function startMatch(state: StoredMatch, hostUid: number, now: number) {
+export function startMatch(state: StoredMatch, hostUid: number, now: number, drawFirst:(count:number)=>number=count=>randomInt(count)) {
   if (state.phase!=='waiting' || state.order.length<2) throw new Error('At least two players must join before the host starts the match.');
+  // Rotate the seating order once; every later turn keeps the same round robin.
+  if(state.order.length>=3){const first=drawFirst(state.order.length);if(!Number.isInteger(first)||first<0||first>=state.order.length)throw new Error('Could not draw the first player.');state.order=[...state.order.slice(first),...state.order.slice(0,first)];}
   state.phase='playing'; state.currentUid=state.order[0]; state.turnStartedAt=new Date(now).toISOString(); state.version++; recordMove(state,hostUid,'start',now);
 }
 export function commitPlay(state: StoredMatch, uid: number, plan: MovePlan, words: PlayedWord[], now: number) {

@@ -8,6 +8,7 @@ import AdminUsersPage from './pages/AdminUsersPage';
 import AdminDictionaryPage from './pages/AdminDictionaryPage';
 import { isAdminRole } from '../shared/admin';
 import { primaryButton } from './ui';
+import AppFooter from './components/AppFooter';
 
 function AppRoutes() {
   const { user, loading, error, retry } = useAuth();
@@ -24,4 +25,4 @@ function AppRoutes() {
     <Route path="*" element={<Navigate to={user ? home : '/login'} replace />} />
   </Routes>;
 }
-export default function App() { return <BrowserRouter><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>; }
+export default function App() { return <BrowserRouter><AuthProvider><div className="flex min-h-svh flex-col bg-cream"><div className="flex flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1"><AppRoutes /></div><AppFooter/></div></AuthProvider></BrowserRouter>; }

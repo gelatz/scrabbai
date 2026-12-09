@@ -42,7 +42,7 @@ export default function LoginPage({ registering = false }: { registering?: boole
   }
   return <main className="grid min-h-svh lg:grid-cols-2">
     <BrandPanel />
-    <section aria-labelledby="welcome-title" className="relative flex min-h-svh min-w-0 flex-col justify-center bg-[radial-gradient(ellipse_at_30%_20%,#fffdf9,#fcf7ef)] dark:bg-[radial-gradient(ellipse_at_30%_20%,#192b20,#0d1711)] px-5 py-5 sm:px-8 sm:py-8 lg:px-10">
+    <section aria-labelledby="welcome-title" className="relative flex min-h-0 min-w-0 flex-col justify-center bg-[radial-gradient(ellipse_at_30%_20%,#fffdf9,#fcf7ef)] dark:bg-[radial-gradient(ellipse_at_30%_20%,#192b20,#0d1711)] px-5 py-5 sm:px-8 sm:py-8 lg:px-10">
       <div className="absolute top-3 right-3 sm:top-5 sm:right-5"><ThemeToggle/></div>
       <div className="mx-auto w-full max-w-[400px]">
         <div className="mb-5 lg:hidden"><Logo compact small /></div>

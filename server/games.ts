@@ -175,14 +175,14 @@ export function createGamesRouter() {
       const state=await syncMatch(client,room,members.players);
       // A preview never consumes tiles or changes scores. Clock transitions still apply.
       if(state.version!==version)return {stale:true,lobby:await playerLobby(client,room,user.uid)};
-      if(state.phase!=='playing'||state.currentUid!==user.uid)throw new RoomError(403,'Wait for your turn to check a word.');
+      if(state.phase!=='playing')throw new RoomError(403,'Draft words during an active match.');
       let plan;
       try{plan=analyzeMove(state.board,state.racks[user.uid],placements as Placement[],user.uid,room.language);}
       catch(error){return {preview:{version:state.version,valid:false,invalidWords:[],message:(error as Error).message}};}
       const dictionary=await lookupWords(client,plan.words,room.language,false);
       const invalidWords=[...new Set(plan.words.filter(word=>!dictionary.has(word.word)).map(word=>word.word))];
       return {preview:{version:state.version,valid:!invalidWords.length,invalidWords,
-        message:invalidWords.length?`${invalidWords.join(', ')}: not in the active ${room.language} dictionary.`:'Word checked. Ready to play.'}};
+        message:invalidWords.length?`${invalidWords.join(', ')}: not in the active ${room.language} dictionary.`:state.currentUid===user.uid?'Word checked. Ready to play.':'Draft checked. Ready when it is your turn.'}};
     });
     res.status('stale' in result?409:200).json('stale' in result?{lobby:result.lobby,message:'The match changed. Checking the updated board.'}:result);
   });

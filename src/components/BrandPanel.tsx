@@ -5,7 +5,7 @@ import GameBoard from './GameBoard';
 const avatarColors = ['from-[#69b548] to-[#459a33] -rotate-6', 'from-[#369fee] to-[#2481d0] rotate-4', 'from-[#c76e84] to-[#af4965] -rotate-5', 'from-[#e1ad37] to-[#c68a16] rotate-8', 'from-[#9671c6] to-[#7252a8] -rotate-4', 'from-[#39b79f] to-[#218b7c] rotate-5'];
 
 export default function BrandPanel() {
-  return <aside aria-label="Play Scrabbai with friends" className="hidden min-h-svh min-w-0 flex-col justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_45%,#12613255,transparent_70%),linear-gradient(120deg,#0c4b29,#00391b)] px-10 py-8 text-[#fff9e4] lg:flex">
+  return <aside aria-label="Play Scrabbai with friends" className="hidden min-h-0 min-w-0 flex-col justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_45%,#12613255,transparent_70%),linear-gradient(120deg,#0c4b29,#00391b)] px-10 py-8 text-[#fff9e4] lg:flex">
     <div className="mx-auto w-full max-w-[440px]">
       <div className="flex justify-center"><Logo /></div>
       <div className="mt-6 text-center">

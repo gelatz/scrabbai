@@ -108,8 +108,9 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     assert.equal((await perform('pass',1)).status,403);
     // Deal a deterministic test rack from the existing bag, keeping all 100 tile identities conserved.
     const stored=await pool.query<{id:string;game_state:StoredMatch}>('SELECT id,game_state FROM public.game_rooms WHERE code=$1',[code]);const state=stored.rows[0].game_state;
-    state.bag.push(...state.racks[ids[0]]);state.racks[ids[0]]=[];
+    state.bag.push(...state.racks[ids[0]],...state.racks[ids[1]]);state.racks[ids[0]]=[];state.racks[ids[1]]=[];
     for(const letter of 'CATESRO'){const index=state.bag.findIndex(tile=>tile.letter===letter);assert(index>=0);state.racks[ids[0]].push(...state.bag.splice(index,1));}
+    for(const letter of 'CATESRO'){const index=state.bag.findIndex(tile=>tile.letter===letter);assert(index>=0);state.racks[ids[1]].push(...state.bag.splice(index,1));}
     state.version++;await pool.query('UPDATE public.game_rooms SET game_state=$1 WHERE code=$2',[JSON.stringify(state),code]);
     const owned=state.racks[ids[0]];
     const invalidWord='CAETSR';assert.equal((await pool.query("SELECT 1 FROM public.dictionary_words WHERE word=$1 AND language='English' AND status='active' AND deleted_at IS NULL",[invalidWord])).rowCount,0);
@@ -119,7 +120,7 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     assert.equal((await fetch(base+validationPath,{method:'POST',headers:{'Content-Type':'application/json','X-Scrabbai-Request':'1'},body:JSON.stringify(previewPayload)})).status,401);
     assert.equal((await fetch(base+validationPath,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookies[0]},body:JSON.stringify(previewPayload)})).status,403);
     assert.equal((await request(validationPath,2,previewPayload)).status,403,'Outsiders cannot check a room dictionary.');
-    assert.equal((await request(validationPath,1,previewPayload)).status,403,'Only the current player can preview a move.');
+    const foreignDraft=await request(validationPath,1,previewPayload);assert.equal(foreignDraft.status,200);assert.equal((await foreignDraft.json()).preview.valid,false,'Drafting still requires tiles from the caller own rack.');
     const previewInvalid=await request(validationPath,0,previewPayload);assert.equal(previewInvalid.status,200);
     assert.deepEqual((await previewInvalid.json()).preview,{version:state.version,valid:false,invalidWords:[invalidWord],message:`${invalidWord}: not in the active English dictionary.`});
     const stalePreview=await request(validationPath,0,{...previewPayload,version:state.version-1});assert.equal(stalePreview.status,409);assert.equal((await stalePreview.json()).lobby.match.version,state.version);
@@ -140,6 +141,11 @@ test('Authoritative match: racks, shuffle, rotation, play/definitions, pass, ret
     if(definition===undefined){definition='A small domesticated feline.';await pool.query("INSERT INTO public.dictionary_words(word,language,status,definition,created_by) VALUES('CAT','English','active',$1,$2)",[definition,ids[0]]);}
     const placements=[...'CAT'].map((letter,index)=>({tileId:owned.find(tile=>tile.letter===letter)!.id,row:7,col:6+index}));
     const validPreview=await request(validationPath,0,{version:state.version,placements});assert.equal(validPreview.status,200);assert.equal((await validPreview.json()).preview.valid,true,'A real active Neon dictionary word is accepted before submitting it.');
+    const guestDraft=[...'CAT'].map((letter,index)=>({tileId:state.racks[ids[1]].find(tile=>tile.letter===letter)!.id,row:7,col:6+index}));
+    const guestPreview=await request(validationPath,1,{version:state.version,placements:guestDraft});assert.equal(guestPreview.status,200);const guestResult=(await guestPreview.json()).preview;assert.equal(guestResult.valid,true);assert.match(guestResult.message,/your turn/);
+    const guestInvalid=await request(validationPath,1,{version:state.version,placements:[...invalidWord].map((letter,index)=>({tileId:state.racks[ids[1]].find(tile=>tile.letter===letter)!.id,row:7,col:4+index}))});assert.deepEqual((await guestInvalid.json()).preview.invalidWords,[invalidWord]);
+    assert.equal((await perform('play',1,{placements:guestDraft})).status,403,'A waiting player can check a private draft but cannot submit it.');
+    const afterGuestDraft=await sync();assert.equal(afterGuestDraft.match.board.filter(Boolean).length,0);assert.equal(afterGuestDraft.match.currentUid,ids[0]);assert.equal(afterGuestDraft.match.scores[ids[1]],0);assert.equal(afterGuestDraft.match.moves.some((move:{kind:string})=>move.kind==='play'),false);
     const snapshot=await sync();const requestId=randomUUID();const payload={kind:'play',version:snapshot.match.version,requestId,placements,score:99999};
     const played=await request(`/api/games/${code}/actions`,0,payload);assert.equal(played.status,200);lobby=(await played.json()).lobby;
     assert.equal(lobby.match.scores[ids[0]],10);assert.equal(lobby.match.currentUid,ids[1]);assert.equal(lobby.match.board.filter(Boolean).length,3);assert.equal(lobby.match.rack.length,7);assert.equal(lobby.match.bagRemaining,83);assert.equal(lobby.match.moves[0].words[0].word,'CAT');assert.equal(lobby.match.moves[0].words[0].definition,summarizeDefinition(definition));
