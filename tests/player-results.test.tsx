@@ -32,6 +32,7 @@ test('Legacy rooms get persistent colors; played letters keep their owner when a
   const markup=renderToStaticMarkup(<MatchBoard board={legacy.board} rack={[]} placements={[]} canPlace={false} invalidTileIds={[]} validTileIds={[]} playerColors={legacy.colors} playerNames={legacy.names} onPlace={()=>{}} onRecall={()=>{}}/>);
   assert.equal(markup.split(`data-player-color="${legacy.colors[1]}"`).length-1,3);
   assert.equal(markup.split(`data-player-color="${legacy.colors[2]}"`).length-1,1);
+  assert(markup.includes(`border-color:${legacy.colors[1]}`));assert(!markup.includes('background-color:'),'Player ownership colors outline the cream tiles rather than filling them.');
   assert(markup.includes('played by Player 1'));assert(markup.includes('played by Player 2'));
   assert.deepEqual(state.board.slice(111,115).map(tile=>tile?.uid),[1,1,1,2]);
   assert.deepEqual(playerColors.map(playerColorInk),['#000000','#ffffff','#000000','#000000']);
